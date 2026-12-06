@@ -86,7 +86,7 @@ jobs:
           echo "$out"
           grep -q '^js-sys v' <<< "$out"
           out=$(tree -e normal,features --target wasm32-unknown-unknown \
-            --no-default-features --features "decoders,qrcode,client_support,wasm_support" -i chrono)
+            --no-default-features --features "decoders,qrcode,client_support,encoding_rs,wasm_support" -i chrono)
           echo "$out"
           grep -q 'chrono feature "wasmbind"' <<< "$out"
           out=$(tree -e normal --target x86_64-unknown-linux-gnu \
@@ -94,13 +94,14 @@ jobs:
           echo "$out"
           if grep -q '^js-sys v' <<< "$out"; then echo "js-sys is in a host build"; exit 1; fi
       - name: wasm builds
+        # The crate needs one character set feature (encoding_rs here): see character_set.rs.
         run: |
           cargo build -p qrcode-ai-rxing --target wasm32-unknown-unknown \
-            --no-default-features --features wasm_support
+            --no-default-features --features encoding_rs,wasm_support
           cargo build -p qrcode-ai-rxing --target wasm32-unknown-unknown \
-            --no-default-features --features decoders,encoders,qrcode,client_support,wasm_support
+            --no-default-features --features decoders,encoders,qrcode,client_support,encoding_rs,wasm_support
           cargo build -p qrcode-ai-rxing --target wasm32-wasip1 \
-            --no-default-features --features decoders,qrcode,wasm_support
+            --no-default-features --features decoders,qrcode,encoding_rs,wasm_support
       - name: The scanner's wasm build links js_sys, not chrono
         run: |
           cargo build -p qrcode-ai-rxing --release --target wasm32-unknown-unknown -v \
