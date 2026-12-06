@@ -7,12 +7,14 @@ license="Apache-2.0"
 repository="https://github.com/rxing-core/rxing/tree/main/crates/cli"
 keywords = ["barcode", "barcode_1d", "barcode_2d", "barcode_reader", "barcode_writer"]
 categories = ["command-line-utilities"]
+# This fork publishes only the library, as qrcode-ai-rxing (see FORK.md at the root).
+publish = false
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
 clap = { version = "4.5.23", features = ["derive"] }
-rxing = {path = "../../", version = "0.10", features = ["image", "svg_read", "svg_write", "multi_barcode_readers", "encoders", "decoders"] }
+rxing = {package = "qrcode-ai-rxing", path = "../../", version = "0.10", features = ["image", "svg_read", "svg_write", "multi_barcode_readers", "encoders", "decoders"] }
 serde_json = "1.0"
 
 #[profile.release]

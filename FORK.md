@@ -1,0 +1,67 @@
+# qrcode-ai-rxing
+
+`qrcode-ai-rxing` is a fork of [rxing](https://github.com/rxing-core/rxing), the Rust port of
+the ZXing barcode library. It exists so that crates published on crates.io can use changes
+that rxing has on its `main` branch, or that are proposed upstream, before rxing publishes
+them. crates.io does not accept git dependencies, so these changes are published here under
+another package name.
+
+The library keeps the name `rxing`. Code that depends on it still writes `use rxing::...`.
+
+## Upstream base
+
+- Repository: [rxing-core/rxing](https://github.com/rxing-core/rxing), branch `main`.
+- Commit: [`4ea77b413629174d4d501f0eae3fa411ba7c53c3`](https://github.com/rxing-core/rxing/commit/4ea77b413629174d4d501f0eae3fa411ba7c53c3)
+  (30 November 2026), version 0.10.0. The latest rxing on crates.io was 0.9.4 when this
+  fork was made.
+- This package keeps the upstream version, 0.10.0, and the upstream `rust-version`, 1.95.
+
+## Changes from the upstream base
+
+Each change is merged as it was proposed upstream, without rebasing or squashing.
+
+1. Strip the 2D linkage flag from GS1 DataBar values:
+   [rxing-core/rxing#140](https://github.com/rxing-core/rxing/pull/140), commit
+   `b7fcde57f23b700d0b5edb49843eb56ff26e0089`.
+2. Return tied PDF417 barcode values in ascending order:
+   [rxing-core/rxing#141](https://github.com/rxing-core/rxing/pull/141), commit
+   `7e8fec5a3237855f74c6c09635470bbdde2703c9`.
+3. Add a GS1 DataBar Limited reader, with the new format `BarcodeFormat::RSS_LIMITED`:
+   [rxing-core/rxing#142](https://github.com/rxing-core/rxing/pull/142), commit
+   `a0d3b5cfe9620b83b700ba799e8b8f3b9220c029`.
+4. `wasm_support` without `chrono`: on `wasm32-unknown-unknown` the result timestamp is read
+   through `js-sys` instead of chrono, as proposed in
+   [rxing-core/rxing#143](https://github.com/rxing-core/rxing/issues/143), commit
+   `e7ce66029be33b96c0855342f97148d49e11cb92`.
+5. Packaging only: the package is named `qrcode-ai-rxing` with `[lib] name = "rxing"`, its
+   repository and description point to this fork, the README starts with a pointer to this
+   file, the CI workflow selects the package by its new name, and `rxing-cli` in
+   `crates/cli` depends on the renamed package and is not published from this fork.
+
+Nothing else differs from the upstream base.
+
+## Using it
+
+```toml
+[dependencies]
+rxing = { package = "qrcode-ai-rxing", version = "0.10.0", default-features = false, features = [
+  "decoders",
+  "full_barcode_format_support",
+] }
+```
+
+The features are the same as rxing's. Cargo settings that name a package, such as
+`[profile.release.package.<name>]` or `[patch]`, use the package name, `qrcode-ai-rxing`.
+
+## Lifecycle
+
+This fork follows rxing's releases. When rxing publishes a release, it is merged here if
+that release still lacks one of the changes above. Once a published rxing release contains
+all of them, this crate will be retired, and its dependents should move back to `rxing`.
+
+Bugs in rxing itself belong in the [upstream repository](https://github.com/rxing-core/rxing).
+
+## License
+
+Apache-2.0, as upstream. Copyright remains with the ZXing authors, the zxing-cpp
+contributors and the rxing contributors.

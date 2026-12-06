@@ -1,9 +1,10 @@
 [package]
-name = "rxing"
+name = "qrcode-ai-rxing"
 version = "0.10.0"
-description="A rust port of the zxing barcode library."
+description="A fork of rxing, the rust port of the zxing barcode library: rxing main (0.10.0) with a GS1 DataBar Limited reader, the GS1 DataBar 2D linkage flag stripped, tied PDF417 values in a fixed order and a chrono-free wasm_support. The library is still imported as `rxing`."
 license="Apache-2.0"
-repository="https://github.com/rxing-core/rxing"
+repository="https://github.com/qrcode-ai-com/rxing"
+readme = "README.md"
 keywords = ["barcode", "barcode_2d", "barcode_1d", "barcode_reader", "barcode_writer"]
 categories = ["encoding"]
 edition = "2024"
@@ -13,6 +14,11 @@ exclude = [
 rust-version = "1.95"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+# The package is published as qrcode-ai-rxing (see FORK.md); the library keeps the name
+# rxing, so code that depends on it still writes `use rxing::...`.
+[lib]
+name = "rxing"
 
 [dependencies]
 regex = "1.13"

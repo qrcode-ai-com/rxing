@@ -1,5 +1,7 @@
 # rxing - cRustacean Crossing
 
+> **This is `qrcode-ai-rxing`, a fork of [rxing](https://github.com/rxing-core/rxing) published on crates.io with changes not yet released upstream. The library is still imported as `rxing`. See [FORK.md](https://github.com/qrcode-ai-com/rxing/blob/qrcode-ai-rxing-0.10/FORK.md) for its upstream base, its changes and when it will be retired.**
+
 [![Crate](https://img.shields.io/crates/v/rxing.svg)](https://crates.io/crates/rxing)
 [![Documentation](https://docs.rs/rxing/badge.svg)](https://docs.rs/rxing)
 [![License](https://img.shields.io/crates/l/rxing.svg)](https://github.com/rxing-core/rxing#copyright-notes)
