@@ -15,6 +15,10 @@ concurrency:
   group: fork-qualify-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 env:
   CARGO_TERM_COLOR: always
   RUST_TOOLCHAIN: 1.95.0
@@ -71,20 +75,24 @@ jobs:
           cargo check -p qrcode-ai-rxing --features wasm_support
       - name: Dependency graph
         run: |
-          if cargo tree -p qrcode-ai-rxing -e normal --target wasm32-unknown-unknown \
-            --no-default-features --features "$SCAN,wasm_support" -i chrono; then
-            echo "chrono is still in the wasm graph"; exit 1
-          fi
-          cargo tree -p qrcode-ai-rxing -e normal --target wasm32-unknown-unknown \
-            --no-default-features --features "$SCAN,wasm_support" -i js-sys
-          cargo tree -p qrcode-ai-rxing -e normal,features --target wasm32-unknown-unknown \
-            --no-default-features --features "decoders,qrcode,client_support,wasm_support" \
-            -i chrono | tee chrono-client.txt
-          grep -q 'wasmbind' chrono-client.txt
-          if cargo tree -p qrcode-ai-rxing -e normal --target x86_64-unknown-linux-gnu \
-            --no-default-features --features "$SCAN,wasm_support" -i js-sys; then
-            echo "js-sys is in a host build"; exit 1
-          fi
+          # cargo tree -i prints nothing (and exits 0) when the package is absent.
+          tree() { cargo tree -p qrcode-ai-rxing --prefix none "$@" 2>&1; }
+          out=$(tree -e normal --target wasm32-unknown-unknown \
+            --no-default-features --features "$SCAN,wasm_support" -i chrono)
+          echo "$out"
+          if grep -q '^chrono v' <<< "$out"; then echo "chrono is still in the wasm graph"; exit 1; fi
+          out=$(tree -e normal --target wasm32-unknown-unknown \
+            --no-default-features --features "$SCAN,wasm_support" -i js-sys)
+          echo "$out"
+          grep -q '^js-sys v' <<< "$out"
+          out=$(tree -e normal,features --target wasm32-unknown-unknown \
+            --no-default-features --features "decoders,qrcode,client_support,wasm_support" -i chrono)
+          echo "$out"
+          grep -q 'chrono feature "wasmbind"' <<< "$out"
+          out=$(tree -e normal --target x86_64-unknown-linux-gnu \
+            --no-default-features --features "$SCAN,wasm_support" -i js-sys)
+          echo "$out"
+          if grep -q '^js-sys v' <<< "$out"; then echo "js-sys is in a host build"; exit 1; fi
       - name: wasm builds
         run: |
           cargo build -p qrcode-ai-rxing --target wasm32-unknown-unknown \
@@ -96,11 +104,12 @@ jobs:
       - name: The scanner's wasm build links js_sys, not chrono
         run: |
           cargo build -p qrcode-ai-rxing --release --target wasm32-unknown-unknown -v \
-            --no-default-features --features "$SCAN,wasm_support" 2>&1 | tee wasm-scan.log
-          line=$(grep -- '--crate-name rxing ' wasm-scan.log)
+            --no-default-features --features "$SCAN,wasm_support" 2>&1 | tee "$RUNNER_TEMP/wasm-scan.log"
+          log="$RUNNER_TEMP/wasm-scan.log"
+          line=$(grep -- '--crate-name rxing ' "$log")
           grep -q -- '--extern js_sys=' <<< "$line"
           if grep -q -- '--extern chrono=' <<< "$line"; then exit 1; fi
-          if grep -q 'Compiling chrono' wasm-scan.log; then exit 1; fi
+          if grep -q 'Compiling chrono' "$log"; then exit 1; fi
 
   package:
     # What crates.io would receive, and its verification build. No token.
@@ -117,12 +126,13 @@ jobs:
           rustup default "$RUST_TOOLCHAIN"
       - name: Package list
         run: |
-          cargo package -p qrcode-ai-rxing --list | tee package-list.txt
+          list="$RUNNER_TEMP/package-list.txt"
+          cargo package -p qrcode-ai-rxing --list | tee "$list"
           for f in FORK.md README.md LICENSE Cargo.toml Cargo.toml.orig; do
-            grep -qx "$f" package-list.txt || { echo "missing $f"; exit 1; }
+            grep -qx "$f" "$list" || { echo "missing $f"; exit 1; }
           done
-          if grep -q '^test_resources/' package-list.txt; then echo "test resources packaged"; exit 1; fi
-          if grep -q '^crates/' package-list.txt; then echo "sub-crates packaged"; exit 1; fi
+          if grep -q '^test_resources/' "$list"; then echo "test resources packaged"; exit 1; fi
+          if grep -q '^crates/' "$list"; then echo "sub-crates packaged"; exit 1; fi
       - name: Package and verify
         run: |
           cargo package -p qrcode-ai-rxing
