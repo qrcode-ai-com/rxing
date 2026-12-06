@@ -47,14 +47,25 @@ pub struct RXingResult {
 ///
 /// Uses the standard library's clock, so that `chrono` is only needed by the
 /// features that parse dates (`client_support`). `std::time::SystemTime` is
-/// not available on `wasm32-unknown-unknown`, so `wasm_support` keeps using
-/// chrono's JavaScript-backed clock there.
+/// not available on `wasm32-unknown-unknown`, so `wasm_support` reads the
+/// JavaScript clock there through `js-sys`. WASI and Emscripten keep the
+/// standard library's clock.
 pub(crate) fn timestamp_now_millis() -> u128 {
-    #[cfg(all(feature = "wasm_support", target_arch = "wasm32"))]
+    #[cfg(all(
+        feature = "wasm_support",
+        target_arch = "wasm32",
+        target_os = "unknown"
+    ))]
     {
-        chrono::Utc::now().timestamp_millis() as u128
+        // `Date.now()`: milliseconds since the Unix epoch. The cast truncates the
+        // fraction and saturates, so NaN and negative values become 0.
+        js_sys::Date::now() as u128
     }
-    #[cfg(not(all(feature = "wasm_support", target_arch = "wasm32")))]
+    #[cfg(not(all(
+        feature = "wasm_support",
+        target_arch = "wasm32",
+        target_os = "unknown"
+    )))]
     {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

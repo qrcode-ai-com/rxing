@@ -35,6 +35,9 @@ resvg = {version = "0.50", optional = true, default-features=false}
 serde = { version = "1", features = ["derive", "rc"], optional = true }
 thiserror = "2.0"
 
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+js-sys = { version = "0.3", optional = true }
+
 [dev-dependencies]
 java-properties = "2.0"
 java-rand = "0.2"
@@ -138,8 +141,10 @@ svg_write = ["dep:svg"]
 #/// Enable support for reading SVG files
 svg_read = ["dep:resvg", "image"]
 
-#/// Enable support building this module in WASM
-wasm_support = ["dep:chrono", "chrono/wasmbind"]
+#/// Enable support building this module in WASM. On wasm32-unknown-unknown, result
+#/// timestamps come from the JavaScript clock through js-sys. When chrono is already
+#/// enabled (by `client_support`), its JavaScript clock is turned on too, as before.
+wasm_support = ["dep:js-sys", "chrono?/wasmbind"]
 
 #/// Enable experimental features, risky.
 experimental_features = []
