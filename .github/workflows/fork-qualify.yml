@@ -1,0 +1,134 @@
+# Qualifies a qrcode-ai-rxing release branch before it is published to
+# crates.io. It runs only in the qrcode-ai-com fork: upstream's rust.yml stays
+# as it is for main.
+name: fork-qualify
+
+on:
+  push:
+    branches: ["qrcode-ai-rxing-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-qualify-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_TOOLCHAIN: 1.95.0
+  SCAN: decoders,multi_barcode_readers,full_barcode_format_support,encoding_rs
+
+jobs:
+  upstream-mirror:
+    # The steps of upstream's rust.yml, on the declared rust-version.
+    if: github.repository_owner == 'qrcode-ai-com'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt
+          rustup default "$RUST_TOOLCHAIN"
+          cargo --version
+      - name: Format (informational: upstream CI does not check it)
+        continue-on-error: true
+        run: cargo fmt --all -- --check
+      - name: Check
+        run: cargo check --workspace --release --verbose
+      - name: Test (defaults)
+        run: cargo test --workspace --release --verbose
+      - name: Test (minimal)
+        run: cargo test --workspace --release --verbose --no-default-features
+      - name: Test (no character set tables)
+        run: >-
+          cargo test -p qrcode-ai-rxing --release --verbose --no-default-features
+          --features qrcode,decoders,encoders,no_character_set_support
+          --test no_character_set_support
+
+  wasm:
+    # wasm_support without chrono: the graph, the builds and the rustc line.
+    if: github.repository_owner == 'qrcode-ai-com'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal \
+            --target wasm32-unknown-unknown --target wasm32-wasip1
+          rustup default "$RUST_TOOLCHAIN"
+      - name: Host builds with the feature
+        run: |
+          cargo check -p qrcode-ai-rxing --no-default-features --features "$SCAN"
+          cargo check -p qrcode-ai-rxing --no-default-features --features "$SCAN,wasm_support"
+          cargo check -p qrcode-ai-rxing --features wasm_support
+      - name: Dependency graph
+        run: |
+          if cargo tree -p qrcode-ai-rxing -e normal --target wasm32-unknown-unknown \
+            --no-default-features --features "$SCAN,wasm_support" -i chrono; then
+            echo "chrono is still in the wasm graph"; exit 1
+          fi
+          cargo tree -p qrcode-ai-rxing -e normal --target wasm32-unknown-unknown \
+            --no-default-features --features "$SCAN,wasm_support" -i js-sys
+          cargo tree -p qrcode-ai-rxing -e normal,features --target wasm32-unknown-unknown \
+            --no-default-features --features "decoders,qrcode,client_support,wasm_support" \
+            -i chrono | tee chrono-client.txt
+          grep -q 'wasmbind' chrono-client.txt
+          if cargo tree -p qrcode-ai-rxing -e normal --target x86_64-unknown-linux-gnu \
+            --no-default-features --features "$SCAN,wasm_support" -i js-sys; then
+            echo "js-sys is in a host build"; exit 1
+          fi
+      - name: wasm builds
+        run: |
+          cargo build -p qrcode-ai-rxing --target wasm32-unknown-unknown \
+            --no-default-features --features wasm_support
+          cargo build -p qrcode-ai-rxing --target wasm32-unknown-unknown \
+            --no-default-features --features decoders,encoders,qrcode,client_support,wasm_support
+          cargo build -p qrcode-ai-rxing --target wasm32-wasip1 \
+            --no-default-features --features decoders,qrcode,wasm_support
+      - name: The scanner's wasm build links js_sys, not chrono
+        run: |
+          cargo build -p qrcode-ai-rxing --release --target wasm32-unknown-unknown -v \
+            --no-default-features --features "$SCAN,wasm_support" 2>&1 | tee wasm-scan.log
+          line=$(grep -- '--crate-name rxing ' wasm-scan.log)
+          echo "$line" | grep -q -- '--extern js_sys='
+          if echo "$line" | grep -q -- '--extern chrono='; then exit 1; fi
+          if grep -q 'Compiling chrono' wasm-scan.log; then exit 1; fi
+
+  package:
+    # What crates.io would receive, and its verification build. No token.
+    if: github.repository_owner == 'qrcode-ai-com'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+      - name: Package list
+        run: |
+          cargo package -p qrcode-ai-rxing --list | tee package-list.txt
+          for f in FORK.md README.md LICENSE Cargo.toml Cargo.toml.orig; do
+            grep -qx "$f" package-list.txt || { echo "missing $f"; exit 1; }
+          done
+          if grep -q '^test_resources/' package-list.txt; then echo "test resources packaged"; exit 1; fi
+          if grep -q '^crates/' package-list.txt; then echo "sub-crates packaged"; exit 1; fi
+      - name: Package and verify
+        run: |
+          cargo package -p qrcode-ai-rxing
+          crate=target/package/qrcode-ai-rxing-0.10.0.crate
+          ls -l "$crate"
+          tar -xzOf "$crate" qrcode-ai-rxing-0.10.0/Cargo.toml \
+            | grep -n -e '^name' -e '^\[lib\]' -e 'rxing-one-d-proc-derive' -e 'js-sys'
+      - name: Publish dry run
+        run: cargo publish -p qrcode-ai-rxing --dry-run
