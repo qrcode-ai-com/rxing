@@ -47,7 +47,7 @@ Each change is merged as it was proposed upstream, without rebasing or squashing
    correction capacity, a locator of degree 0 used to accept a block with no correction although
    its syndromes are not zero:
    [rxing-core/rxing#145](https://github.com/rxing-core/rxing/pull/145) (on top of #144),
-   commit `6ffacedf4510f195f64d5814cafd7cc53c516e0e`.
+   commits `6ffacedf4510f195f64d5814cafd7cc53c516e0e` and `da080d76cbcfaa907fbc38eb27db1dc67cd9d9b2`.
 
 Nothing else differs from the upstream base.
 
