@@ -10,6 +10,7 @@ categories = ["encoding"]
 edition = "2024"
 exclude = [
     "test_resources/*",
+    ".github/",
 ]
 rust-version = "1.95"
 

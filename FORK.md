@@ -38,6 +38,7 @@ Each change is merged as it was proposed upstream, without rebasing or squashing
    repository and description point to this fork, the README starts with a pointer to this
    file, the CI workflow selects the package by its new name, and `rxing-cli` in
    `crates/cli` depends on the renamed package and is not published from this fork.
+   From the version after 0.10.1, the package also leaves out the `.github` folder.
 6. Faster Reed-Solomon decoding with the same decisions (since 0.10.1): the field product
    without a division, a Chien search limited to the block's own positions, and the
    Euclidean algorithm on reused buffers:
@@ -81,7 +82,8 @@ Each release is tagged `qrcode-ai-rxing-v<version>` on the commit that the packa
 - 0.10.1 was published from `16588dd0bdece60ff7ff402fe074e22c3defa109` (run 49153964804).
   Its library sources are byte for byte those of `759ff98d35af67d8c4f87874e3edd0f99bda94fe`,
   the commit that was qualified (450 files compared). The package also carries the
-  `.github/workflows` files and the `Cargo.lock` that `cargo package` writes.
+  `.github/workflows` files, left out from the next version, and the `Cargo.lock` that
+  `cargo package` writes.
 
 ## Lifecycle
 
