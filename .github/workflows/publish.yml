@@ -1,0 +1,31 @@
+name: Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      crate:
+        description: Crate to publish (manifest-path)
+        required: false
+        default: qrcode-ai-rxing
+
+jobs:
+  publish:
+    name: Publish ${{ inputs.crate }} to crates.io via Trusted Publishing
+    runs-on: ubuntu-24.04
+    # The `release` environment is named by the Trusted Publisher on
+    # crates.io; only runs that use it may publish. Protect it with
+    # required reviewers in the repository's Environments settings.
+    environment: release
+    permissions:
+      id-token: write    # OIDC token for crates.io
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Exchange the OIDC token for a crates.io token
+        id: auth
+        uses: rust-lang/crates-io-auth-action@v1
+      - name: Publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish -p ${{ inputs.crate }}
