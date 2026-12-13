@@ -1,25 +1,42 @@
 name: Publish
 
+# Publishes qrcode-ai-rxing to crates.io through Trusted Publishing: the job
+# trades the run's OIDC token for a short-lived crates.io token, so no token
+# is stored anywhere. Dispatched by hand from a release branch.
 on:
   workflow_dispatch:
 
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  RUST_TOOLCHAIN: 1.95.0
+
 jobs:
   publish:
-    name: Publish qrcode-ai-rxing to crates.io via Trusted Publishing
+    name: Publish qrcode-ai-rxing to crates.io
+    if: startsWith(github.ref, 'refs/heads/qrcode-ai-rxing-')
     runs-on: ubuntu-24.04
-    # The `release` environment is named by the Trusted Publisher on
-    # crates.io; only runs that use it may publish. Protect it with
-    # required reviewers in the repository's Environments settings.
+    # The Trusted Publisher on crates.io names this environment: only runs
+    # that use it may publish.
     environment: release
     permissions:
-      id-token: write    # OIDC token for crates.io
+      id-token: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Exchange the OIDC token for a crates.io token
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+      - name: Trade the OIDC token for a crates.io token
         id: auth
-        uses: rust-lang/crates-io-auth-action@v1
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
       - name: Publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
