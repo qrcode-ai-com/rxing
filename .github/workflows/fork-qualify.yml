@@ -137,9 +137,10 @@ jobs:
       - name: Package and verify
         run: |
           cargo package -p qrcode-ai-rxing
-          crate=target/package/qrcode-ai-rxing-0.10.0.crate
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          crate="target/package/qrcode-ai-rxing-$version.crate"
           ls -l "$crate"
-          tar -xzOf "$crate" qrcode-ai-rxing-0.10.0/Cargo.toml \
+          tar -xzOf "$crate" "qrcode-ai-rxing-$version/Cargo.toml" \
             | grep -n -e '^name' -e '^\[lib\]' -e 'rxing-one-d-proc-derive' -e 'js-sys'
       - name: Publish dry run
         run: cargo publish -p qrcode-ai-rxing --dry-run
