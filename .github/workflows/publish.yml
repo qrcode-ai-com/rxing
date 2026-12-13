@@ -2,15 +2,10 @@ name: Publish
 
 on:
   workflow_dispatch:
-    inputs:
-      crate:
-        description: Crate to publish (manifest-path)
-        required: false
-        default: qrcode-ai-rxing
 
 jobs:
   publish:
-    name: Publish ${{ inputs.crate }} to crates.io via Trusted Publishing
+    name: Publish qrcode-ai-rxing to crates.io via Trusted Publishing
     runs-on: ubuntu-24.04
     # The `release` environment is named by the Trusted Publisher on
     # crates.io; only runs that use it may publish. Protect it with
@@ -28,4 +23,4 @@ jobs:
       - name: Publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-        run: cargo publish -p ${{ inputs.crate }}
+        run: cargo publish -p qrcode-ai-rxing
