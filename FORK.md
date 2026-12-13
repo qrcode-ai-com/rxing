@@ -48,6 +48,8 @@ Each change is merged as it was proposed upstream, without rebasing or squashing
    its syndromes are not zero:
    [rxing-core/rxing#145](https://github.com/rxing-core/rxing/pull/145) (on top of #144),
    commits `6ffacedf4510f195f64d5814cafd7cc53c516e0e` and `da080d76cbcfaa907fbc38eb27db1dc67cd9d9b2`.
+8. CI only: `.github/workflows/publish.yml` publishes the package to crates.io (see
+   Publishing below). It changes no source file.
 
 Nothing else differs from the upstream base.
 
@@ -63,6 +65,23 @@ rxing = { package = "qrcode-ai-rxing", version = "0.10.1", default-features = fa
 
 The features are the same as rxing's. Cargo settings that name a package, such as
 `[profile.release.package.<name>]` or `[patch]`, use the package name, `qrcode-ai-rxing`.
+
+## Publishing
+
+A release is published by the `Publish` workflow, dispatched by hand on a
+`qrcode-ai-rxing-*` branch. crates.io knows this repository, `publish.yml` and the
+`release` environment as the package's Trusted Publisher: the run trades its OIDC token
+for a short-lived crates.io token, and no token is stored on any machine. GitHub offers a
+workflow for dispatch only from the default branch, so `main` carries the same
+`publish.yml` on top of the upstream base, and nothing else.
+
+Each release is tagged `qrcode-ai-rxing-v<version>` on the commit that the package's
+`.cargo_vcs_info.json` names.
+
+- 0.10.1 was published from `16588dd0bdece60ff7ff402fe074e22c3defa109` (run 49153964804).
+  Its library sources are byte for byte those of `759ff98d35af67d8c4f87874e3edd0f99bda94fe`,
+  the commit that was qualified (450 files compared). The package also carries the
+  `.github/workflows` files and the `Cargo.lock` that `cargo package` writes.
 
 ## Lifecycle
 
