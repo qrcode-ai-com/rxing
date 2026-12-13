@@ -14,7 +14,8 @@ The library keeps the name `rxing`. Code that depends on it still writes `use rx
 - Commit: [`4ea77b413629174d4d501f0eae3fa411ba7c53c3`](https://github.com/rxing-core/rxing/commit/4ea77b413629174d4d501f0eae3fa411ba7c53c3)
   (30 November 2026), version 0.10.0. The latest rxing on crates.io was 0.9.4 when this
   fork was made.
-- This package keeps the upstream version, 0.10.0, and the upstream `rust-version`, 1.95.
+- This package started at the upstream version, 0.10.0. Version 0.10.1 adds change 6 below
+  and nothing else. The `rust-version` is the upstream one, 1.95.
 
 ## Changes from the upstream base
 
@@ -37,6 +38,11 @@ Each change is merged as it was proposed upstream, without rebasing or squashing
    repository and description point to this fork, the README starts with a pointer to this
    file, the CI workflow selects the package by its new name, and `rxing-cli` in
    `crates/cli` depends on the renamed package and is not published from this fork.
+6. Faster Reed-Solomon decoding with the same decisions (since 0.10.1): the field product
+   without a division, a Chien search limited to the block's own positions, and the
+   Euclidean algorithm on reused buffers:
+   [rxing-core/rxing#144](https://github.com/rxing-core/rxing/pull/144), commits
+   `30029af47e4d86218a8a9049d7b8b5cf5876436f` and `39ee4560724d8c28054176ccefb99995dc96ce9b`.
 
 Nothing else differs from the upstream base.
 
@@ -44,7 +50,7 @@ Nothing else differs from the upstream base.
 
 ```toml
 [dependencies]
-rxing = { package = "qrcode-ai-rxing", version = "0.10.0", default-features = false, features = [
+rxing = { package = "qrcode-ai-rxing", version = "0.10.1", default-features = false, features = [
   "decoders",
   "full_barcode_format_support",
 ] }

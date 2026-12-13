@@ -1,7 +1,7 @@
 [package]
 name = "qrcode-ai-rxing"
-version = "0.10.0"
-description="A fork of rxing, the rust port of the zxing barcode library: rxing main (0.10.0) with a GS1 DataBar Limited reader, the GS1 DataBar 2D linkage flag stripped, tied PDF417 values in a fixed order and a chrono-free wasm_support. The library is still imported as `rxing`."
+version = "0.10.1"
+description="A fork of rxing, the rust port of the zxing barcode library: rxing main (0.10.0) with a GS1 DataBar Limited reader, the GS1 DataBar 2D linkage flag stripped, tied PDF417 values in a fixed order, a chrono-free wasm_support and faster Reed-Solomon decoding. The library is still imported as `rxing`."
 license="Apache-2.0"
 repository="https://github.com/qrcode-ai-com/rxing"
 readme = "README.md"
