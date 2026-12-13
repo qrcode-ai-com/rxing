@@ -14,8 +14,8 @@ The library keeps the name `rxing`. Code that depends on it still writes `use rx
 - Commit: [`4ea77b413629174d4d501f0eae3fa411ba7c53c3`](https://github.com/rxing-core/rxing/commit/4ea77b413629174d4d501f0eae3fa411ba7c53c3)
   (30 November 2026), version 0.10.0. The latest rxing on crates.io was 0.9.4 when this
   fork was made.
-- This package started at the upstream version, 0.10.0. Version 0.10.1 adds change 6 below
-  and nothing else. The `rust-version` is the upstream one, 1.95.
+- This package started at the upstream version, 0.10.0. Version 0.10.1 adds changes 6 and 7
+  below and nothing else. The `rust-version` is the upstream one, 1.95.
 
 ## Changes from the upstream base
 
@@ -43,6 +43,11 @@ Each change is merged as it was proposed upstream, without rebasing or squashing
    Euclidean algorithm on reused buffers:
    [rxing-core/rxing#144](https://github.com/rxing-core/rxing/pull/144), commits
    `30029af47e4d86218a8a9049d7b8b5cf5876436f` and `39ee4560724d8c28054176ccefb99995dc96ce9b`.
+7. Refuse a corrected Reed-Solomon block that is not a codeword (since 0.10.1). Beyond the
+   correction capacity, a locator of degree 0 used to accept a block with no correction although
+   its syndromes are not zero:
+   [rxing-core/rxing#145](https://github.com/rxing-core/rxing/pull/145) (on top of #144),
+   commit `6ffacedf4510f195f64d5814cafd7cc53c516e0e`.
 
 Nothing else differs from the upstream base.
 
