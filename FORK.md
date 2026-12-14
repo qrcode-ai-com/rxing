@@ -51,6 +51,11 @@ Each change is merged as it was proposed upstream, without rebasing or squashing
    commits `6ffacedf4510f195f64d5814cafd7cc53c516e0e` and `da080d76cbcfaa907fbc38eb27db1dc67cd9d9b2`.
 8. CI only: `.github/workflows/publish.yml` publishes the package to crates.io (see
    Publishing below). It changes no source file.
+9. A word-parallel dilation in the QR reader's fallback for stylized symbols, with the same
+   output (not yet published, not yet proposed upstream): rows and columns are dilated by
+   shifting and ORing whole words of the bit matrix instead of one pixel at a time. Tests
+   compare it with the previous dilation, kept in the tests, on every bitmap of up to 10
+   pixels and on random bitmaps whose widths straddle the word size.
 
 Nothing else differs from the upstream base.
 
