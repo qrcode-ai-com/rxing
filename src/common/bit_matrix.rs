@@ -665,6 +665,7 @@ impl BitMatrix {
     /// The words that hold the pixels: `getRowSize()` words per row, from the top row down.
     /// Pixel `(x, y)` is bit `x % BASE_BITS` of word `y * getRowSize() + x / BASE_BITS`. The
     /// bits of a row's last word past the width are padding, not pixels.
+    #[cfg(all(feature = "qrcode", feature = "decoders"))]
     #[inline]
     pub(crate) fn words(&self) -> &[BaseType] {
         &self.bits
@@ -672,6 +673,7 @@ impl BitMatrix {
 
     /// The words that hold the pixels, laid out as in [`Self::words`]. A writer keeps the
     /// padding bits past the width unset.
+    #[cfg(all(feature = "qrcode", feature = "decoders"))]
     #[inline]
     pub(crate) fn words_mut(&mut self) -> &mut [BaseType] {
         &mut self.bits
