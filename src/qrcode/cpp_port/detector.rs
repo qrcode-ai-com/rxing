@@ -19,6 +19,7 @@ use crate::{
     qrcode::{
         common::{FormatInformation, Version, VersionRef},
         detector::QRCodeDetectorResult,
+        pattern_index::PatternIndex,
     },
 };
 
@@ -96,6 +97,8 @@ pub fn FindFinderPatterns(
     }
 
     let mut res: Vec<ConcentricPattern> = Vec::new();
+    // the patterns of `res`, by the area each one covers
+    let mut found = PatternIndex::new(image.width(), image.height());
     let mut y = skip - 1;
 
     let mut row = PatternRow::default();
@@ -121,9 +124,10 @@ pub fn FindFinderPatterns(
             );
 
             // make sure p is not 'inside' an already found pattern area
-            if !res
+            if !found
+                .near(p)
                 .iter()
-                .any(|old| Point::distance(p, old.p) < (old.size as f32) / 2.0)
+                .any(|old| Point::distance(p, res[*old].p) < (res[*old].size as f32) / 2.0)
             {
                 // if (FindIf(res, [p](const auto& old) { return distance(p, old) < old.size / 2; }) == res.end()) {
                 let pattern = LocateConcentricPattern::<E2E, 5, 7>(
@@ -136,6 +140,7 @@ pub fn FindFinderPatterns(
                 if let Some(p) = pattern {
                     // log(*pattern, 3);
                     // assert!(image.get_point(pattern.as_ref().unwrap().p));
+                    found.file(res.len(), p.p, (p.size as f32) / 2.0);
                     res.push(p);
                 }
             }

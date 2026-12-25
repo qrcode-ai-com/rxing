@@ -19,6 +19,8 @@ use std::ops::Div;
 use crate::{
     DecodeHints, Exceptions, Point, PointCallback,
     common::{BitMatrix, Result},
+    point,
+    qrcode::pattern_index::PatternIndex,
     result_point_utils,
 };
 
@@ -35,6 +37,12 @@ use super::{FinderPattern, FinderPatternInfo};
 pub struct FinderPatternFinder<'a> {
     image: &'a BitMatrix,
     possibleCenters: Vec<FinderPattern>,
+    /// `possibleCenters`, by where each one may be seen again ([`Self::reach`]).
+    placed: PatternIndex,
+    /// How many of them were seen `CENTER_QUORUM` times.
+    confirmed: usize,
+    /// The centers seen since it was last asked whether they are enough.
+    seenSinceAsked: usize,
     hasSkipped: bool,
     // crossCheckStateCount: [u32; 5],
     resultPointCallback: Option<PointCallback>,
@@ -45,6 +53,9 @@ impl<'a> FinderPatternFinder<'_> {
     pub const MIN_SKIP: u32 = 3; // 1 pixel/module times 3 modules/center
     pub const MAX_MODULES: u32 = 97; // support up to version 20 for mobile clients
     pub const MAX_SELECTABLE_CENTERS: usize = 64;
+    /// Whether the centers are enough is asked at each one seen, and looks at them all. Past so
+    /// many, it is asked less often: about so many are looked at for each one seen.
+    const CENTERS_LOOKED_AT: usize = 1_024;
 
     /**
      * <p>Creates a finder that will search the image for three finder patterns.</p>
@@ -62,6 +73,9 @@ impl<'a> FinderPatternFinder<'_> {
         FinderPatternFinder {
             image,
             possibleCenters: Vec::new(),
+            placed: PatternIndex::new(image.getWidth(), image.getHeight()),
+            confirmed: 0,
+            seenSinceAsked: 0,
             hasSkipped: false,
             // crossCheckStateCount: [0u32; 5],
             resultPointCallback,
@@ -584,26 +598,49 @@ impl<'a> FinderPatternFinder<'_> {
                 && self.crossCheckDiagonal(centerI.floor() as u32, centerJ.floor() as u32)
             {
                 let estimatedModuleSize = stateCountTotal as f32 / 7.0;
-                let mut found = false;
-                for center in self.possibleCenters.iter_mut() {
-                    // Look for about the same center and module size:
-                    if center.aboutEquals(estimatedModuleSize, centerI, centerJ) {
-                        *center = center.combineEstimate(centerI, centerJ, estimatedModuleSize);
-                        found = true;
-                        break;
-                    }
-                }
-                if !found {
-                    let point = FinderPattern::new(centerJ, centerI, estimatedModuleSize);
-                    self.possibleCenters.push(point);
-                    if let Some(rpc) = self.resultPointCallback.clone() {
-                        rpc((&point).into());
-                    }
-                }
+                self.keepCenter(centerI, centerJ, estimatedModuleSize);
                 return true;
             }
         }
         false
+    }
+
+    /// Keep a center just seen: with the one it is seen again of, or as a new one.
+    pub(super) fn keepCenter(&mut self, centerI: f32, centerJ: f32, estimatedModuleSize: f32) {
+        // Look for about the same center and module size, the first found if several are:
+        let near = self.placed.near(point(centerJ, centerI));
+        let same = near.iter().copied().filter(|at| {
+            self.possibleCenters[*at].aboutEquals(estimatedModuleSize, centerI, centerJ)
+        });
+        if let Some(at) = same.min() {
+            let old = self.possibleCenters[at];
+            let new = old.combineEstimate(centerI, centerJ, estimatedModuleSize);
+            self.placed.refile(
+                at,
+                (old.point, Self::reach(&old)),
+                (new.point, Self::reach(&new)),
+            );
+            if old.getCount() < Self::CENTER_QUORUM && new.getCount() >= Self::CENTER_QUORUM {
+                self.confirmed += 1;
+            }
+            self.possibleCenters[at] = new;
+        } else {
+            let new = FinderPattern::new(centerJ, centerI, estimatedModuleSize);
+            self.placed
+                .file(self.possibleCenters.len(), new.point, Self::reach(&new));
+            self.possibleCenters.push(new);
+            if let Some(rpc) = self.resultPointCallback.clone() {
+                rpc((&new).into());
+            }
+        }
+    }
+
+    /// How far from `center` the same one may be seen again ([`FinderPattern::aboutEquals`]): one
+    /// module of the size it is then seen with, which is that of `center` and at most as much
+    /// again, or a pixel.
+    fn reach(center: &FinderPattern) -> f32 {
+        let size = center.getEstimatedModuleSize();
+        size + size.max(1.0)
     }
 
     /**
@@ -613,8 +650,7 @@ impl<'a> FinderPatternFinder<'_> {
      *         down in the image.
      */
     fn findRowSkip(&mut self) -> u32 {
-        let max = self.possibleCenters.len();
-        if max <= 1 {
+        if self.confirmed < 2 {
             return 0;
         }
         let mut firstConfirmedCenter: Option<&FinderPattern> = None;
@@ -646,18 +682,23 @@ impl<'a> FinderPatternFinder<'_> {
      *         at least {@link #CENTER_QUORUM} times each, and, the estimated module size of the
      *         candidates is "pretty similar"
      */
-    fn haveMultiplyConfirmedCenters(&self) -> bool {
-        let mut confirmedCount = 0;
-        let mut totalModuleSize = 0.0;
+    fn haveMultiplyConfirmedCenters(&mut self) -> bool {
+        if self.confirmed < 3 {
+            return false;
+        }
         let max = self.possibleCenters.len();
+        self.seenSinceAsked += 1;
+        if self.seenSinceAsked * Self::CENTERS_LOOKED_AT < max {
+            return false;
+        }
+        self.seenSinceAsked = 0;
+        #[cfg(test)]
+        crate::qrcode::pattern_index::tests::count(max);
+        let mut totalModuleSize = 0.0;
         for pattern in &self.possibleCenters {
             if pattern.getCount() >= Self::CENTER_QUORUM {
-                confirmedCount += 1;
                 totalModuleSize += pattern.getEstimatedModuleSize();
             }
-        }
-        if confirmedCount < 3 {
-            return false;
         }
         // OK, we have at least 3 confirmed centers, but, it's possible that one is a "false positive"
         // and that we need to keep looking. We detect this by asking if the estimated module sizes

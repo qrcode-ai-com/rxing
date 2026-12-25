@@ -19,3 +19,5 @@ mod MQRDecoderTest;
 mod RMQRDecoderTest;
 
 mod QRReaderTest;
+
+mod QRFinderPatternTest;

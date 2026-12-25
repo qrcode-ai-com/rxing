@@ -17,3 +17,6 @@ pub use qrcode_detector_result::*;
 #[cfg(test)]
 #[cfg(all(feature = "decoders", feature = "encoders"))]
 mod detector_test;
+
+#[cfg(test)]
+mod finder_pattern_finder_test;

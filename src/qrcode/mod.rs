@@ -17,6 +17,9 @@ pub use qr_code_writer::*;
 
 pub mod cpp_port;
 
+#[cfg(feature = "decoders")]
+mod pattern_index;
+
 #[cfg(test)]
 #[cfg(all(feature = "image", feature = "encoders", feature = "decoders"))]
 mod QRCodeWriterTestCase;
