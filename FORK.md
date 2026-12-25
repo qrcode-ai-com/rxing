@@ -15,7 +15,8 @@ The library keeps the name `rxing`. Code that depends on it still writes `use rx
   (30 November 2026), version 0.10.0. The latest rxing on crates.io was 0.9.4 when this
   fork was made.
 - This package started at the upstream version, 0.10.0. Version 0.10.1 adds changes 6 and 7
-  below and nothing else. The `rust-version` is the upstream one, 1.95.
+  below, version 0.10.2 adds change 9, and nothing else. The `rust-version` is the upstream
+  one, 1.95.
 
 ## Changes from the upstream base
 
@@ -38,7 +39,7 @@ Each change is merged as it was proposed upstream, without rebasing or squashing
    repository and description point to this fork, the README starts with a pointer to this
    file, the CI workflow selects the package by its new name, and `rxing-cli` in
    `crates/cli` depends on the renamed package and is not published from this fork.
-   From the version after 0.10.1, the package also leaves out the `.github` folder.
+   Since 0.10.2 the package also leaves out the `.github` folder.
 6. Faster Reed-Solomon decoding with the same decisions (since 0.10.1): the field product
    without a division, a Chien search limited to the block's own positions, and the
    Euclidean algorithm on reused buffers:
@@ -51,6 +52,9 @@ Each change is merged as it was proposed upstream, without rebasing or squashing
    commits `6ffacedf4510f195f64d5814cafd7cc53c516e0e` and `da080d76cbcfaa907fbc38eb27db1dc67cd9d9b2`.
 8. CI only: `.github/workflows/publish.yml` publishes the package to crates.io (see
    Publishing below). It changes no source file.
+9. Compare a QR finder pattern with the patterns near it (since 0.10.2), not with all those
+   found before it, in both QR readers. The patterns found and their order are the same. Not
+   proposed upstream yet.
 
 Nothing else differs from the upstream base.
 
@@ -58,7 +62,7 @@ Nothing else differs from the upstream base.
 
 ```toml
 [dependencies]
-rxing = { package = "qrcode-ai-rxing", version = "0.10.1", default-features = false, features = [
+rxing = { package = "qrcode-ai-rxing", version = "0.10.2", default-features = false, features = [
   "decoders",
   "full_barcode_format_support",
 ] }
