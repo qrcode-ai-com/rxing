@@ -15,7 +15,7 @@ The library keeps the name `rxing`. Code that depends on it still writes `use rx
   (30 November 2026), version 0.10.0. The latest rxing on crates.io was 0.9.4 when this
   fork was made.
 - This package started at the upstream version, 0.10.0. Version 0.10.1 adds changes 6 and 7
-  below, version 0.10.2 adds changes 9 and 10, and nothing else. The `rust-version` is the upstream
+  below, version 0.10.2 adds changes 9 to 11, and nothing else. The `rust-version` is the upstream
   one, 1.95.
 
 ## Changes from the upstream base
@@ -58,6 +58,10 @@ Each change is merged as it was proposed upstream, without rebasing or squashing
 10. Read a Telepen symbol that has other bars on its left (since 0.10.2). The place of its last
     bar was taken for a length, so the count of its pixels went below zero: a panic where
     overflow is checked, and a wrong right edge elsewhere. Not proposed upstream yet.
+11. Refuse what a reader cannot count (since 0.10.2), with an error in place of a panic: a pair of
+    zero codewords or an ECI codeword of 0 in Data Matrix, a MaxiCode number cut by the end of the
+    message, a MaxiCode bullseye in an image smaller than a symbol, an empty Code 39 with its check
+    digit asked, an Aztec bit stream shorter than five bits. Not proposed upstream yet.
 
 Nothing else differs from the upstream base.
 
