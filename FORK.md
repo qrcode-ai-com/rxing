@@ -62,6 +62,11 @@ Each change is merged as it was proposed upstream, without rebasing or squashing
     zero codewords or an ECI codeword of 0 in Data Matrix, a MaxiCode number cut by the end of the
     message, a MaxiCode bullseye in an image smaller than a symbol, an empty Code 39 with its check
     digit asked, an Aztec bit stream shorter than five bits. Not proposed upstream yet.
+12. Look for a guard of an EAN or UPC symbol after the digit it follows (from the version after
+    0.10.2). The search went on to the end of the row. A row that leaves a turned symbol by a
+    corner could so take the guard of another symbol: the right number at a wrong place, or a
+    wrong number made of two halves. The middle and the last guard now start where the digit
+    before them ends, and are as wide as its modules say. Not proposed upstream yet.
 
 Nothing else differs from the upstream base.
 

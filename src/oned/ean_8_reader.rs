@@ -19,8 +19,8 @@ use crate::common::Result;
 use crate::{BarcodeFormat, Exceptions};
 use rxing_one_d_proc_derive::{EANReader, OneDReader};
 
-use super::UPCEANReader;
 use super::oned_constants::upc_ean_shared::*;
+use super::{UPCEANReader, guardAfterDigit};
 
 /**
  * <p>Implements decoding of the EAN-8 format.</p>
@@ -60,7 +60,7 @@ impl UPCEANReader for EAN8Reader {
             x += 1;
         }
 
-        let middleRange = self.findGuardPattern(row, rowOffset, true, &MIDDLE_PATTERN)?;
+        let middleRange = guardAfterDigit(row, rowOffset, true, &MIDDLE_PATTERN)?;
         rowOffset = middleRange[1];
 
         let mut x = 0;

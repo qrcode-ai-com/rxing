@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-use super::{OneDReader, UPCEANReader};
+use super::{OneDReader, UPCEANReader, guardAfterDigit};
 use crate::{
     BarcodeFormat, Exceptions,
     common::Result,
@@ -77,7 +77,7 @@ impl UPCEANReader for UPCEReader {
     }
 
     fn decodeEnd(&self, row: &crate::common::BitArray, endStart: usize) -> Result<[usize; 2]> {
-        self.findGuardPattern(row, endStart, true, &MIDDLE_END_PATTERN)
+        guardAfterDigit(row, endStart, true, &MIDDLE_END_PATTERN)
     }
 }
 

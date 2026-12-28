@@ -40,6 +40,45 @@ pub static UPC_EAN_EXTENSION_SUPPORT: Lazy<UPCEANExtensionSupport> =
 pub const MAX_AVG_VARIANCE: f32 = 0.48;
 pub const MAX_INDIVIDUAL_VARIANCE: f32 = 0.7;
 
+/// Modules of a digit.
+const DIGIT_MODULES: f32 = 7.0;
+
+/// The guard that follows the digit ending at `digitEnd`, the pixel past the four runs that
+/// [`UPCEANReader::decodeDigit`] read: the middle guard of an EAN-13 or an EAN-8, the end guard of
+/// either, the end pattern of a UPC-E.
+///
+/// [`UPCEANReader::findGuardPattern`] steps over the runs that are no guard, up to the end of the
+/// row. A row that leaves a turned symbol by a corner crosses a part of a guard only, and the
+/// search then ends on the bars of whatever comes next, another symbol for one. So the guard found
+/// is held to the digit before it:
+///
+/// - it starts where the digit ends, but for a speck the search stepped over, no wider than one bar
+///   or space of a digit may be off by, [`MAX_INDIVIDUAL_VARIANCE`] of a module;
+/// - it is as wide as so many modules of that digit, give or take what a digit may be off by on the
+///   whole, [`MAX_AVG_VARIANCE`]. The guard is measured whole: ink that spreads takes from its
+///   spaces what it gives to its bars.
+pub(super) fn guardAfterDigit<const N: usize>(
+    row: &BitArray,
+    digitEnd: usize,
+    whiteFirst: bool,
+    pattern: &[u32; N],
+) -> Result<[usize; 2]> {
+    let [start, end] = STAND_IN.findGuardPattern(row, digitEnd, whiteFirst, pattern)?;
+
+    let mut digit = [0_u32; 4];
+    one_d_reader::record_pattern_in_reverse(row, digitEnd, &mut digit)?;
+    let module = digit.iter().sum::<u32>() as f32 / DIGIT_MODULES;
+
+    let gap = (start - digitEnd) as f32;
+    let width = pattern.iter().sum::<u32>() as f32 * module;
+    let off = ((end - start) as f32 - width).abs();
+    if gap <= MAX_INDIVIDUAL_VARIANCE * module && off < MAX_AVG_VARIANCE * width {
+        Ok([start, end])
+    } else {
+        Err(Exceptions::NOT_FOUND)
+    }
+}
+
 /**
  * <p>Encapsulates functionality and implementation that is common to UPC and EAN families
  * of one-dimensional barcodes.</p>
@@ -223,7 +262,7 @@ pub trait UPCEANReader: OneDReader {
     }
 
     fn decodeEnd(&self, row: &BitArray, endStart: usize) -> Result<[usize; 2]> {
-        self.findGuardPattern(row, endStart, false, &START_END_PATTERN)
+        guardAfterDigit(row, endStart, false, &START_END_PATTERN)
     }
 
     fn findGuardPattern<const N: usize>(
