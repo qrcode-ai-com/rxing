@@ -247,6 +247,112 @@ fn a_speck_before_a_guard_is_stepped_over() {
     }
 }
 
+/// The last guard of an EAN or a UPC-A in runs of pixels, a bar first, after digits of ten pixels a
+/// module: the number read, with the middles of its first and last guards.
+fn with_last_guard(
+    (format, number): (BarcodeFormat, &str),
+    runs: &[usize],
+) -> Option<(String, f32, f32)> {
+    let whole = modules(format, number);
+    let mut row = Row::default()
+        .light(120)
+        .modules(&whole[..whole.len() - last_guard(format)], 10);
+    for (i, &pixels) in runs.iter().enumerate() {
+        row = row.pixels(i % 2 == 0, pixels);
+    }
+    row.number(format)
+}
+
+/// The place of the symbol of [`with_last_guard`] when its last guard is `wide` pixels wide.
+fn with_guard_of(
+    (format, number): (BarcodeFormat, &str),
+    wide: usize,
+) -> Option<(String, f32, f32)> {
+    let digits = modules(format, number).len() - last_guard(format);
+    let right = (120 + digits * 10) as f32 + wide as f32 / 2.0;
+    Some((number.to_owned(), 135.0, right))
+}
+
+/// Blur closes a last guard sooner than the bars of a digit: light lies on one side of it. Its two
+/// bars and its space are one bar then, about three modules wide, and lie where the last digit ends.
+#[test]
+fn a_last_guard_closed_by_blur_is_read_at_its_place() {
+    for symbol in [EAN_13, EAN_8, UPC_A] {
+        for wide in [24, 30, 36, 44] {
+            let expected = with_guard_of(symbol, wide);
+            assert_eq!(with_last_guard(symbol, &[wide, 120]), expected);
+            // three specks further along look like a guard, and are none
+            let specks = [wide, 60, 3, 3, 3, 120];
+            assert_eq!(with_last_guard(symbol, &specks), expected, "{wide}");
+        }
+        for (runs, what) in [
+            ([22, 120], "a bar two modules wide"),
+            ([45, 120], "a bar four modules and a half wide"),
+            ([30, 24], "no light as wide as the guard after it"),
+        ] {
+            let row = [&runs[..], &[10, 120]].concat();
+            assert_eq!(with_last_guard(symbol, &row), None, "{}, {what}", symbol.1);
+        }
+    }
+}
+
+/// One bar says less than a guard does. It is taken for one where a digit is measured well enough to
+/// say where the guard ends, not where a module is a pixel wide.
+#[test]
+fn a_last_guard_of_one_bar_needs_modules_of_more_than_a_pixel() {
+    for (format, number) in [EAN_13, EAN_8, UPC_A] {
+        let whole = modules(format, number);
+        let digits = &whole[..whole.len() - last_guard(format)];
+        let row = |pixels: usize, guard: &[bool]| {
+            let row = Row::default().light(40).modules(digits, pixels);
+            row.modules(guard, pixels).light(40).number(format)
+        };
+        for pixels in [1, 2] {
+            let expected = place((format, number), 40, whole.len(), pixels);
+            assert_eq!(row(pixels, &[true, false, true]), expected, "{number}");
+            let closed = (pixels > 1).then_some(expected).flatten();
+            assert_eq!(row(pixels, &[true; 3]), closed, "{number}, {pixels}");
+        }
+    }
+}
+
+/// The space of a last guard that blur has all but closed: three tenths of a module wide.
+#[test]
+fn a_last_guard_with_a_thin_space_is_read_at_its_place() {
+    for symbol in [EAN_13, EAN_8, UPC_A] {
+        for runs in [[13, 3, 16, 120], [16, 3, 18, 120]] {
+            assert_eq!(
+                with_last_guard(symbol, &runs),
+                with_guard_of(symbol, runs[..3].iter().sum()),
+                "{} {runs:?}",
+                symbol.1
+            );
+        }
+    }
+}
+
+/// A speck in a bar or in a space of a guard cuts it in two. The guard still ends where so many
+/// modules after its digit end.
+#[test]
+fn a_guard_cut_by_a_speck_is_read_at_its_place() {
+    for (format, number) in [EAN_13, EAN_8, UPC_A] {
+        let whole = modules(format, number);
+        let last = whole.len() - last_guard(format);
+        let middle = 3 + 7 * if format == BarcodeFormat::EAN_8 { 4 } else { 6 };
+        // not the last two modules of the middle guard: the runs up to the speck pass for its pattern
+        for cut in (middle..middle + 3).chain(last..whole.len()) {
+            let mut row = Row::default().light(120).modules(&whole, 10).light(120);
+            let x = 120 + cut * 10;
+            row.0[x + 4..x + 7].fill(!whole[cut]);
+            assert_eq!(
+                row.number(format),
+                place((format, number), 120, whole.len(), 10),
+                "{number}, a speck in module {cut}"
+            );
+        }
+    }
+}
+
 /// The modules of an add-on of two or five digits.
 fn add_on(digits: &str) -> Vec<bool> {
     const ODD: [&str; 10] = [

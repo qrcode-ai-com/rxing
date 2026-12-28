@@ -19,7 +19,7 @@ use crate::{
     RXingResultMetadataValue, Reader,
     common::{BitArray, Result},
     oned::{
-        oned_constants::upc_ean_shared::START_END_PATTERN,
+        oned_constants::upc_ean_shared::{MIDDLE_PATTERN, START_END_PATTERN},
         upcean_common::checkStandardUPCEANChecksum,
     },
     point,
@@ -77,6 +77,131 @@ pub(super) fn guardAfterDigit<const N: usize>(
     } else {
         Err(Exceptions::NOT_FOUND)
     }
+}
+
+/// The middle guard of an EAN-13 or an EAN-8, after the digit ending at `digitEnd`: the one
+/// [`guardAfterDigit`] finds, or else the one a speck has cut, at its place ([`runsAtAGuard`]).
+///
+/// Fewer runs than the pattern has are not taken for it, as they are for the last guard. No light
+/// follows a middle guard to tell it from the bars of a digit, so more wrong numbers would be read.
+pub(super) fn middleGuard(row: &BitArray, digitEnd: usize) -> Result<[usize; 2]> {
+    guardAfterDigit(row, digitEnd, true, &MIDDLE_PATTERN).or_else(|error| {
+        runsAtAGuard(row, digitEnd, MIDDLE_PATTERN.len(), Runs::areCutBySpeck).ok_or(error)
+    })
+}
+
+/// The last guard of an EAN or a UPC-A, after the digit ending at `digitEnd`: the one
+/// [`guardAfterDigit`] finds, if light follows it, or else the one that a speck has cut or that
+/// blur has closed, at its place ([`runsAtAGuard`]) and with light after it.
+///
+/// The end pattern of a UPC-E is held to its bars and spaces: the left half of an EAN-13 has the
+/// bars of a UPC-E, and that pattern is all that tells one from the other.
+fn lastGuard(row: &BitArray, digitEnd: usize) -> Result<[usize; 2]> {
+    let guard = guardAfterDigit(row, digitEnd, false, &START_END_PATTERN);
+    if guard.as_ref().is_ok_and(|guard| lightFollows(row, guard)) {
+        return guard;
+    }
+    runsAtAGuard(row, digitEnd, START_END_PATTERN.len(), |runs| {
+        (runs.areCutBySpeck() || runs.areClosedByBlur()) && lightFollows(row, &runs.guard)
+    })
+    .map_or(guard, Ok)
+}
+
+/// Digits whose modules say where a guard ends, and their runs of pixels.
+const DIGITS_BEFORE: usize = 4;
+const RUNS_BEFORE: usize = 4 * DIGITS_BEFORE;
+
+/// Pixels of a module under which one bar is not taken for a last guard closed by blur. A digit is
+/// then a pixel or two from another. Without this limit more symbols are read, and now and then a
+/// wrong number.
+const LEAST_MODULE_OF_A_CLOSED_GUARD: f32 = 1.5;
+
+/// The runs of pixels after a digit, up to one that may end a guard.
+struct Runs {
+    guard: [usize; 2],
+    count: usize,
+    /// Bars and spaces of the guard, a module each.
+    modules: usize,
+    /// Pixels of a module of the digits before.
+    module: f32,
+    /// Modules by which the runs are wider than the guard, or narrower when below zero.
+    off: f32,
+}
+
+impl Runs {
+    /// A speck makes three runs of a bar or of a space, and leaves the guard as wide as it was.
+    fn areCutBySpeck(&self) -> bool {
+        self.count > self.modules && self.off.abs() <= MAX_INDIVIDUAL_VARIANCE
+    }
+
+    /// Light lies on one side of the last guard, so blur closes its space sooner than those of a
+    /// digit: its two bars are one, or the space is thinner than a guard may have it. The guard has
+    /// then grown on its two sides, by no more than [`guardAfterDigit`] allows.
+    fn areClosedByBlur(&self) -> bool {
+        self.count <= self.modules
+            && (-MAX_INDIVIDUAL_VARIANCE..=MAX_AVG_VARIANCE * self.modules as f32)
+                .contains(&self.off)
+            && (self.count > 1 || self.module >= LEAST_MODULE_OF_A_CLOSED_GUARD)
+    }
+}
+
+/// A guard whose pattern is gone, by its place: of the runs after `digitEnd` that `fit`, those that
+/// end nearest to `modules` modules after it.
+///
+/// The modules are those of the four digits before the guard. One digit is a pixel or two off, a
+/// third of a guard where the modules are small.
+fn runsAtAGuard(
+    row: &BitArray,
+    digitEnd: usize,
+    modules: usize,
+    fit: impl Fn(&Runs) -> bool,
+) -> Option<[usize; 2]> {
+    let size = row.get_size();
+    if digitEnd >= size {
+        return None;
+    }
+    let mut before = [0_u32; RUNS_BEFORE];
+    one_d_reader::record_pattern_in_reverse(row, digitEnd, &mut before).ok()?;
+    let module = before.iter().sum::<u32>() as f32 / (DIGITS_BEFORE as f32 * DIGIT_MODULES);
+
+    let mut nearest: Option<Runs> = None;
+    let mut end = digitEnd;
+    for count in 1.. {
+        end = if row.get(end) {
+            row.getNextUnset(end)
+        } else {
+            row.getNextSet(end)
+        };
+        let off = (end - digitEnd) as f32 / module - modules as f32;
+        if end >= size || off > MAX_AVG_VARIANCE * modules as f32 {
+            break;
+        }
+        let guard = [digitEnd, end];
+        let runs = Runs {
+            guard,
+            count,
+            modules,
+            module,
+            off,
+        };
+        // a guard ends on a run of the colour it starts with
+        if count % 2 == 1
+            && nearest
+                .as_ref()
+                .is_none_or(|nearest| off.abs() < nearest.off.abs())
+            && fit(&runs)
+        {
+            nearest = Some(runs);
+        }
+    }
+    nearest.map(|runs| runs.guard)
+}
+
+/// Whether the row holds light after `guard`, at least as wide as it. The specification might want
+/// more, but in practice this is the most a row can be counted on for.
+fn lightFollows(row: &BitArray, &[start, end]: &[usize; 2]) -> bool {
+    let quietEnd = end + (end - start);
+    quietEnd < row.get_size() && row.isRange(end, quietEnd, false).unwrap_or(false)
 }
 
 /**
@@ -165,11 +290,8 @@ pub trait UPCEANReader: OneDReader {
             ));
         }
 
-        // Make sure there is a quiet zone at least as big as the end pattern after the barcode. The
-        // spec might want more whitespace, but in practice this is the maximum we can count on.
-        let end = endRange[1];
-        let quietEnd = end + (end - endRange[0]);
-        if quietEnd >= row.get_size() || !row.isRange(end, quietEnd, false)? {
+        // Make sure there is a quiet zone at least as big as the end pattern after the barcode.
+        if !lightFollows(row, &endRange) {
             return Err(Exceptions::NOT_FOUND);
         }
 
@@ -262,7 +384,7 @@ pub trait UPCEANReader: OneDReader {
     }
 
     fn decodeEnd(&self, row: &BitArray, endStart: usize) -> Result<[usize; 2]> {
-        guardAfterDigit(row, endStart, false, &START_END_PATTERN)
+        lastGuard(row, endStart)
     }
 
     fn findGuardPattern<const N: usize>(

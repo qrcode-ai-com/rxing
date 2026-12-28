@@ -16,7 +16,7 @@
 
 use rxing_one_d_proc_derive::{EANReader, OneDReader};
 
-use super::{UPCEANReader, guardAfterDigit};
+use super::{UPCEANReader, middleGuard};
 
 use super::OneDReader;
 use super::oned_constants::ean_13::FIRST_DIGIT_ENCODINGS;
@@ -75,7 +75,7 @@ impl UPCEANReader for EAN13Reader {
 
         Self::determineFirstDigit(resultString, lgPatternFound)?;
 
-        let middleRange = guardAfterDigit(row, rowOffset, true, &MIDDLE_PATTERN)?;
+        let middleRange = middleGuard(row, rowOffset)?;
         rowOffset = middleRange[1];
 
         let mut x = 0;
