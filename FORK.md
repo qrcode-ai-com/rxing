@@ -15,8 +15,8 @@ The library keeps the name `rxing`. Code that depends on it still writes `use rx
   (30 November 2026), version 0.10.0. The latest rxing on crates.io was 0.9.4 when this
   fork was made.
 - This package started at the upstream version, 0.10.0. Version 0.10.1 adds changes 6 and 7
-  below, version 0.10.2 adds changes 9 to 11, and nothing else. The `rust-version` is the upstream
-  one, 1.95.
+  below, version 0.10.2 adds changes 9 to 11, version 0.10.3 adds changes 12 and 13, and nothing
+  else. The `rust-version` is the upstream one, 1.95.
 
 ## Changes from the upstream base
 
@@ -62,15 +62,15 @@ Each change is merged as it was proposed upstream, without rebasing or squashing
     zero codewords or an ECI codeword of 0 in Data Matrix, a MaxiCode number cut by the end of the
     message, a MaxiCode bullseye in an image smaller than a symbol, an empty Code 39 with its check
     digit asked, an Aztec bit stream shorter than five bits. Not proposed upstream yet.
-12. Look for a guard of an EAN or UPC symbol after the digit it follows (from the version after
-    0.10.2). The search went on to the end of the row. A row that leaves a turned symbol by a
-    corner could so take the guard of another symbol: the right number at a wrong place, or a
-    wrong number made of two halves. The middle and the last guard now start where the digit
-    before them ends, and are as wide as its modules say. Not proposed upstream yet.
-13. Read a Data Matrix whose sides are bent, as on a bottle turned aside (from the version after
-    0.10.2). When no straight grid is read, the modules are laid between four curves that follow the
-    traced sides. They are decoded only when nine tenths of the border are as they should be. Not
-    proposed upstream yet.
+12. Look for a guard of an EAN or UPC symbol after the digit it follows (since 0.10.3). The search
+    went on to the end of the row. A row that leaves a turned symbol by a corner could so take the
+    guard of another symbol: the right number at a wrong place, or a wrong number made of two
+    halves. The middle and the last guard now start where the digit before them ends, and are as
+    wide as its modules say. Not proposed upstream yet.
+13. Read a Data Matrix whose sides are bent, as on a bottle turned aside (since 0.10.3). When no
+    straight grid is read, the modules are laid between four curves that follow the traced sides.
+    They are decoded only when nine tenths of the border are as they should be. Not proposed
+    upstream yet.
 
 Nothing else differs from the upstream base.
 
@@ -78,7 +78,7 @@ Nothing else differs from the upstream base.
 
 ```toml
 [dependencies]
-rxing = { package = "qrcode-ai-rxing", version = "0.10.2", default-features = false, features = [
+rxing = { package = "qrcode-ai-rxing", version = "0.10.3", default-features = false, features = [
   "decoders",
   "full_barcode_format_support",
 ] }
