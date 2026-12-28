@@ -15,8 +15,8 @@ The library keeps the name `rxing`. Code that depends on it still writes `use rx
   (30 November 2026), version 0.10.0. The latest rxing on crates.io was 0.9.4 when this
   fork was made.
 - This package started at the upstream version, 0.10.0. Version 0.10.1 adds changes 6 and 7
-  below, version 0.10.2 adds changes 9 to 11, version 0.10.3 adds changes 12 and 13, and nothing
-  else. The `rust-version` is the upstream one, 1.95.
+  below, version 0.10.2 adds changes 9 to 11, version 0.10.3 adds changes 12 and 13, version
+  0.10.4 adds change 14, and nothing else. The `rust-version` is the upstream one, 1.95.
 
 ## Changes from the upstream base
 
@@ -71,6 +71,12 @@ Each change is merged as it was proposed upstream, without rebasing or squashing
     straight grid is read, the modules are laid between four curves that follow the traced sides.
     They are decoded only when nine tenths of the border are as they should be. Not proposed
     upstream yet.
+14. Read a guard of an EAN or a UPC-A at its place when its pattern is gone (since 0.10.4). Blur
+    closes the space of the last guard before those of the digits, and a speck cuts a bar in two.
+    Change 12 refused such rows, and upstream reads them only when bars further along look like a
+    guard. The guard is now also the runs that end so many modules after the digit before it, with
+    light after the last one. A middle guard closed by blur and the end of a UPC-E are refused
+    without their pattern, as before. Not proposed upstream yet.
 
 Nothing else differs from the upstream base.
 
@@ -78,7 +84,7 @@ Nothing else differs from the upstream base.
 
 ```toml
 [dependencies]
-rxing = { package = "qrcode-ai-rxing", version = "0.10.3", default-features = false, features = [
+rxing = { package = "qrcode-ai-rxing", version = "0.10.4", default-features = false, features = [
   "decoders",
   "full_barcode_format_support",
 ] }
