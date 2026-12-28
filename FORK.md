@@ -67,6 +67,10 @@ Each change is merged as it was proposed upstream, without rebasing or squashing
     corner could so take the guard of another symbol: the right number at a wrong place, or a
     wrong number made of two halves. The middle and the last guard now start where the digit
     before them ends, and are as wide as its modules say. Not proposed upstream yet.
+13. Read a Data Matrix whose sides are bent, as on a bottle turned aside (from the version after
+    0.10.2). When no straight grid is read, the modules are laid between four curves that follow the
+    traced sides. They are decoded only when nine tenths of the border are as they should be. Not
+    proposed upstream yet.
 
 Nothing else differs from the upstream base.
 

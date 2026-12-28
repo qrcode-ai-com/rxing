@@ -27,7 +27,10 @@ use crate::{
     point,
 };
 
-use super::{DMRegressionLine, EdgeTracer};
+use super::{
+    DMRegressionLine, EdgeTracer,
+    bent_grid::{MOST_TRIED, TracedSymbol},
+};
 
 /*
 * The following code is the 'new' one implemented by Axel Waggershauser and is working completely different.
@@ -40,6 +43,7 @@ use super::{DMRegressionLine, EdgeTracer};
 fn Scan(
     startTracer: &mut EdgeTracer,
     lines: &mut [DMRegressionLine; 4],
+    traced: &mut Vec<TracedSymbol>,
 ) -> Result<DatamatrixDetectorResult> {
     while startTracer.step(None) {
         //log(startTracer.p);
@@ -164,6 +168,31 @@ fn Scan(
         tr = intersect(lineT, lineR)?;
         br = intersect(lineB, lineR)?;
 
+        let movedTowardsBy = |a: Point, b1: Point, b2: Point, d: f32| -> Point {
+            a + d * Point::normalized(Point::normalized(b1 - a) + Point::normalized(b2 - a))
+        };
+
+        // shrink shape by half a pixel to go from center of white pixel outside of code to the edge between white and black
+        let sourcePoints = Quadrilateral::with_points(
+            movedTowardsBy(tl, tr, bl, 0.5),
+            // move the tr point a little less because the jagged top and right line tend to be statistically slightly
+            // inclined toward the center anyway.
+            movedTowardsBy(tr, br, tl, 0.3),
+            movedTowardsBy(br, bl, tr, 0.5),
+            movedTowardsBy(bl, tl, br, 0.5),
+        );
+
+        // before the modules are counted, which leaves out the points that are far from the lines
+        if traced.len() < MOST_TRIED {
+            traced.push(TracedSymbol {
+                corners: sourcePoints.0,
+                left: lineL.points().to_vec(),
+                bottom: lineB.points().to_vec(),
+                top: lineT.points().to_vec(),
+                right: lineR.points().to_vec(),
+            });
+        }
+
         let mut dimT: i32 = 0;
         let mut dimR: i32 = 0;
         let mut fracT: f64 = 0.0;
@@ -200,20 +229,6 @@ fn Scan(
 
         CHECK!((10..=144).contains(&dimT) && (8..=144).contains(&dimR));
 
-        let movedTowardsBy = |a: Point, b1: Point, b2: Point, d: f32| -> Point {
-            a + d * Point::normalized(Point::normalized(b1 - a) + Point::normalized(b2 - a))
-        };
-
-        // shrink shape by half a pixel to go from center of white pixel outside of code to the edge between white and black
-        let sourcePoints = Quadrilateral::with_points(
-            movedTowardsBy(tl, tr, bl, 0.5),
-            // move the tr point a little less because the jagged top and right line tend to be statistically slightly
-            // inclined toward the center anyway.
-            movedTowardsBy(tr, br, tl, 0.3),
-            movedTowardsBy(br, bl, tr, 0.5),
-            movedTowardsBy(bl, tl, br, 0.5),
-        );
-
         let grid_sampler = DefaultGridSampler;
         // let transform = PerspectiveTransform::quadrilateralToQuadrilateral(x0, y0, x1, y1, x2, y2, x3, y3, x0p, y0p, x1p, y1p, x2p, y2p, x3p, y3p);
         let dst = Quadrilateral::new(
@@ -249,6 +264,21 @@ pub fn detect(
     tryHarder: bool,
     tryRotate: bool,
 ) -> Result<Vec<DatamatrixDetectorResult>> {
+    let (found_symbols, _) = detect_traced(image, tryHarder, tryRotate)?;
+    if found_symbols.is_empty() {
+        Err(Exceptions::NOT_FOUND)
+    } else {
+        Ok(found_symbols)
+    }
+}
+
+/// The symbols that [`detect`] finds, which may be none, and the first ones whose sides were traced,
+/// [`MOST_TRIED`] at most: with a straight grid, or without.
+pub(crate) fn detect_traced(
+    image: &BitMatrix,
+    tryHarder: bool,
+    tryRotate: bool,
+) -> Result<(Vec<DatamatrixDetectorResult>, Vec<TracedSymbol>)> {
     // #ifdef PRINT_DEBUG
     // 	LogMatrixWriter lmw(log, image, 1, "dm-log.pnm");
     // //	tryRotate = tryHarder = false;
@@ -260,6 +290,7 @@ pub fn detect(
     // #endif
 
     let mut found_symbols = Vec::new();
+    let mut traced = Vec::new();
 
     // a history log to remember where the tracing already passed by to prevent a later trace from doing the same work twice
     let mut history = None;
@@ -330,7 +361,7 @@ pub fn detect(
             // 			while (res = Scan(tracer, lines), res.isValid())
             // 				co_yield std::move(res);
             // #else
-            if let Ok(res) = Scan(&mut tracer, &mut lines) {
+            if let Ok(res) = Scan(&mut tracer, &mut lines, &mut traced) {
                 // if res.isValid(){
                 //return Ok(res);
                 // i += res.getPoints()[2].distance( res.getPoints()[0] ) as i32;
@@ -355,11 +386,5 @@ pub fn detect(
         } // only test left direction
     }
 
-    // #ifndef __cpp_impl_coroutine
-    if found_symbols.is_empty() {
-        Err(Exceptions::NOT_FOUND)
-    } else {
-        Ok(found_symbols)
-    }
-    // #endif
+    Ok((found_symbols, traced))
 }

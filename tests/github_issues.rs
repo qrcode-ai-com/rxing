@@ -515,12 +515,16 @@ fn issue_51_multiple_detection() {
         )
         .expect("must not fault during read image 1");
 
+    // the same symbol twice on the page, one far above the other
     assert_eq!(
         results.len(),
-        1,
-        "must detect 1 barcodes, found: {}",
+        2,
+        "must detect 2 barcodes, found: {}",
         results.len()
     );
+    assert_eq!(results[0].getText(), results[1].getText());
+    let apart = results[0].getPoints()[0].y - results[1].getPoints()[0].y;
+    assert!((apart.abs() - 680.0).abs() < 3.0, "{apart} pixels apart");
 
     const FILE_NAME2: &str = "test_resources/blackbox/github_issue_cases/349949791-1e8b67a7-0994-46fb-bd86-a5f3cd79f0e5.jpeg";
 

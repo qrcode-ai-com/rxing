@@ -173,9 +173,12 @@ impl DataMatrixReader {
         } else {
             //Result<DatamatrixDetectorResult, Exceptions>
             decoderRXingResult = if let Ok(fnd) = || -> Result<DecoderRXingResult> {
-                let detectorRXingResult =
-                    zxing_cpp_detector::detect(image.get_black_matrix(), try_harder, true)?;
-                for symbol in detectorRXingResult {
+                let matrix = image.get_black_matrix();
+                let (symbols, traced) =
+                    zxing_cpp_detector::detect_traced(matrix, try_harder, true)?;
+                // a grid with bent sides is laid only when no straight one is read
+                let bent = zxing_cpp_detector::bent_grids(&traced, matrix);
+                for symbol in symbols.into_iter().chain(bent) {
                     let decoded = DECODER.decode(symbol.getBits());
                     if decoded.is_ok() {
                         points = symbol.getPoints().to_vec();
