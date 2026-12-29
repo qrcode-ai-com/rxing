@@ -16,8 +16,8 @@ The library keeps the name `rxing`. Code that depends on it still writes `use rx
   fork was made.
 - This package started at the upstream version, 0.10.0. Version 0.10.1 adds changes 6 and 7
   below, version 0.10.2 adds changes 9 to 11, version 0.10.3 adds changes 12 and 13, version
-  0.10.4 adds change 14, version 0.10.5 adds changes 15 and 16, and nothing else. The
-  `rust-version` is the upstream one, 1.95.
+  0.10.4 adds change 14, version 0.10.5 adds changes 15 and 16, version 0.10.6 makes change 14
+  stricter, and nothing else. The `rust-version` is the upstream one, 1.95.
 
 ## Changes from the upstream base
 
@@ -95,7 +95,7 @@ Nothing else differs from the upstream base.
 
 ```toml
 [dependencies]
-rxing = { package = "qrcode-ai-rxing", version = "0.10.5", default-features = false, features = [
+rxing = { package = "qrcode-ai-rxing", version = "0.10.6", default-features = false, features = [
   "decoders",
   "full_barcode_format_support",
 ] }
