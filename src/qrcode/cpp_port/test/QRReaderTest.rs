@@ -4,7 +4,7 @@ use crate::{
     BinaryBitmap, Luma8LuminanceSource, RXingResult, RXingResultMetadataType,
     RXingResultMetadataValue, Reader,
     common::{BitMatrix, HybridBinarizer},
-    qrcode::cpp_port::QrReader,
+    qrcode::cpp_port::{QrReader, decoder::Decode},
 };
 
 /// Draws the symbol with 4 pixels per module and a 4-module quiet zone, and reads it
@@ -127,4 +127,74 @@ XXXX     XX
             None
         );
     }
+}
+
+// zint -b MICROQR -d 12345
+const M1_12345: &str = r"XXXXXXX X X
+X     X XX 
+X XXX X X  
+X XXX X    
+X XXX X XXX
+X     X  XX
+XXXXXXX X  
+         XX
+XX  XXX  XX
+ X X   XX  
+XXXX     XX
+";
+
+fn read(symbol: &BitMatrix, wrong: &[(u32, u32)]) -> Option<String> {
+    let mut symbol = symbol.clone();
+    for &(x, y) in wrong {
+        symbol.flip_coords(x, y);
+    }
+    Decode(&symbol).ok().map(|read| read.text())
+}
+
+/// The modules of an M1 that hold codewords: 36 of them, all but the first row and column and
+/// the corner with the finder pattern and the format.
+fn m1_codewords() -> impl Iterator<Item = (u32, u32)> {
+    (1..11)
+        .flat_map(|y| (1..11).map(move |x| (x, y)))
+        .filter(|&(x, y)| x > 8 || y > 8)
+}
+
+/// The last data codeword of a version M1 or M3 has four modules, and they are its high half.
+/// Read as its low half, a whole symbol had one codeword wrong before any module was.
+#[test]
+fn TheHalfCodewordIsAHighHalf() {
+    let m1 = BitMatrix::parse_strings(M1_12345, "X", " ").unwrap();
+    assert_eq!(read(&m1, &[]).as_deref(), Some("12345"));
+    assert_eq!(m1_codewords().count(), 36);
+    for wrong in m1_codewords() {
+        assert_eq!(read(&m1, &[wrong]).as_deref(), Some("12345"), "{wrong:?}");
+    }
+
+    // segno, version M3-L: three codewords wrong are as many as its six check codewords correct
+    let m3 = BitMatrix::parse_strings(
+        r"XXXXXXX X X X X
+X     X  XX XX 
+X XXX X   XXXXX
+X XXX X  X  XX 
+X XXX X XX X X 
+X     X X X XXX
+XXXXXXX XXXXXX 
+        X    X 
+XXXX XX     X  
+ XXXX XX X  XXX
+XX XXXXX   XXXX
+  XXXX XX   X X
+XX    X X XX   
+ X  XX   X XX X
+X  XXX X   XXXX
+",
+        "X",
+        " ",
+    )
+    .unwrap();
+    let text = Some("12345678901234567890123");
+    assert_eq!(read(&m3, &[]).as_deref(), text);
+    let wrong = [(14, 14), (14, 10), (14, 6), (14, 2)];
+    assert_eq!(read(&m3, &wrong[..3]).as_deref(), text);
+    assert_eq!(read(&m3, &wrong), None);
 }

@@ -230,10 +230,13 @@ pub fn ReadMQRCodewords(
                     );
                     bitsRead += 1;
                     // If we've made a whole byte, save it off; save early if 2x2 data block.
-                    if bitsRead == 8
-                        || (bitsRead == 4 && hasD4mBlock && (result.len()) == d4mBlockIndex - 1)
-                    {
-                        result.push(std::mem::take(&mut currentByte) as u8);
+                    // The four modules of that block are the high half of their codeword, whose
+                    // low half is zero: the check codewords are made from it so.
+                    let d4mBlock =
+                        bitsRead == 4 && hasD4mBlock && result.len() == d4mBlockIndex - 1;
+                    if bitsRead == 8 || d4mBlock {
+                        let byte = std::mem::take(&mut currentByte) as u8;
+                        result.push(if d4mBlock { byte << 4 } else { byte });
                         bitsRead = 0;
                     }
                 }
