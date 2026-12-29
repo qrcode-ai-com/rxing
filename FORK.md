@@ -16,7 +16,8 @@ The library keeps the name `rxing`. Code that depends on it still writes `use rx
   fork was made.
 - This package started at the upstream version, 0.10.0. Version 0.10.1 adds changes 6 and 7
   below, version 0.10.2 adds changes 9 to 11, version 0.10.3 adds changes 12 and 13, version
-  0.10.4 adds change 14, and nothing else. The `rust-version` is the upstream one, 1.95.
+  0.10.4 adds change 14, version 0.10.5 adds changes 15 and 16, and nothing else. The
+  `rust-version` is the upstream one, 1.95.
 
 ## Changes from the upstream base
 
@@ -77,6 +78,13 @@ Each change is merged as it was proposed upstream, without rebasing or squashing
     guard. The guard is now also the runs that end so many modules after the digit before it, with
     light after the last one. A middle guard closed by blur and the end of a UPC-E are refused
     without their pattern, as before. Not proposed upstream yet.
+15. Read the half codeword of a Micro QR version M1 or M3 as the high half of its byte (since
+    0.10.5). It was read as the low half, so an intact M1 of four or five digits spent its one
+    correction on it, and was lost at its first wrong module. Not proposed upstream yet.
+16. Read a corrected M1 only when the rest of it is that of an M1 (since 0.10.5): one to five
+    digits then zeros, and its format, timing and finder patterns in place. Its two check
+    codewords detect errors and correct none, and one random block in fifty passed as corrected:
+    the corner of a blurred QR Code read as a few digits. Not proposed upstream yet.
 
 Nothing else differs from the upstream base.
 
@@ -84,7 +92,7 @@ Nothing else differs from the upstream base.
 
 ```toml
 [dependencies]
-rxing = { package = "qrcode-ai-rxing", version = "0.10.4", default-features = false, features = [
+rxing = { package = "qrcode-ai-rxing", version = "0.10.5", default-features = false, features = [
   "decoders",
   "full_barcode_format_support",
 ] }
