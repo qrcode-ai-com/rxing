@@ -10,8 +10,8 @@ use rxing::{
     RXingResultMetadataType, RXingResultMetadataValue,
     common::{BitArray, GlobalHistogramBinarizer},
     oned::{
-        EAN8Reader, EAN8Writer, EAN13Reader, EAN13Writer, MultiFormatUPCEANReader, OneDReader,
-        OneDimensionalCodeWriter, UPCAReader, UPCEReader, UPCEWriter,
+        EAN8Reader, EAN8Writer, EAN13Reader, EAN13Writer, ITFWriter, MultiFormatUPCEANReader,
+        OneDReader, OneDimensionalCodeWriter, UPCAReader, UPCEReader, UPCEWriter,
     },
 };
 
@@ -249,14 +249,19 @@ fn a_speck_before_a_guard_is_stepped_over() {
 
 /// The last guard of an EAN or a UPC-A in runs of pixels, a bar first, after digits of ten pixels a
 /// module: the number read, with the middles of its first and last guards.
+///
+/// The bars of the digits have taken `spread` pixels of each space after them, as blur does.
 fn with_last_guard(
     (format, number): (BarcodeFormat, &str),
+    spread: usize,
     runs: &[usize],
 ) -> Option<(String, f32, f32)> {
     let whole = modules(format, number);
-    let mut row = Row::default()
-        .light(120)
-        .modules(&whole[..whole.len() - last_guard(format)], 10);
+    let digits = whole.len() - last_guard(format);
+    let mut row = Row::default().light(120).modules(&whole[..digits], 10);
+    for bar in (4..=digits).filter(|&end| whole[end - 1] && !whole[end]) {
+        row.0[120 + bar * 10..][..spread].fill(true);
+    }
     for (i, &pixels) in runs.iter().enumerate() {
         row = row.pixels(i % 2 == 0, pixels);
     }
@@ -280,38 +285,94 @@ fn a_last_guard_closed_by_blur_is_read_at_its_place() {
     for symbol in [EAN_13, EAN_8, UPC_A] {
         for wide in [24, 30, 36, 44] {
             let expected = with_guard_of(symbol, wide);
-            assert_eq!(with_last_guard(symbol, &[wide, 120]), expected);
+            assert_eq!(with_last_guard(symbol, 2, &[wide, 120]), expected);
             // three specks further along look like a guard, and are none
             let specks = [wide, 60, 3, 3, 3, 120];
-            assert_eq!(with_last_guard(symbol, &specks), expected, "{wide}");
+            assert_eq!(with_last_guard(symbol, 2, &specks), expected, "{wide}");
         }
         for (runs, what) in [
             ([22, 120], "a bar two modules wide"),
             ([45, 120], "a bar four modules and a half wide"),
-            ([30, 24], "no light as wide as the guard after it"),
+            ([30, 49], "no more light after it than a digit holds"),
         ] {
             let row = [&runs[..], &[10, 120]].concat();
-            assert_eq!(with_last_guard(symbol, &row), None, "{}, {what}", symbol.1);
+            assert_eq!(
+                with_last_guard(symbol, 2, &row),
+                None,
+                "{}, {what}",
+                symbol.1
+            );
         }
+        let light = [30, 50, 10, 120];
+        assert_eq!(
+            with_last_guard(symbol, 2, &light),
+            with_guard_of(symbol, 30)
+        );
+    }
+}
+
+/// Nothing closes the last guard of a sharp print: a wide bar there is a wide bar.
+#[test]
+fn a_wide_bar_after_sharp_digits_is_no_last_guard() {
+    for symbol in [EAN_13, EAN_8, UPC_A] {
+        assert_eq!(with_last_guard(symbol, 0, &[30, 120]), None);
+        assert_eq!(
+            with_last_guard(symbol, 1, &[30, 120]),
+            with_guard_of(symbol, 30)
+        );
+        // a space all but closed shows the blur by itself
+        let thin = [13, 3, 16, 120];
+        assert_eq!(with_last_guard(symbol, 0, &thin), with_guard_of(symbol, 32));
+    }
+}
+
+/// The bars and spaces of an ITF are thin or wide. A row that crosses one can start like an EAN-13,
+/// go through as many digits, and come to a wide bar where the last guard would be. Each of these
+/// four gave the number beside it, on a sharp print, when such a bar was enough.
+#[test]
+fn an_itf_gives_no_ean_13() {
+    for (content, other, thin, wide) in [
+        ("29502180659344", "9662674160506", 5, 14),
+        ("19501119366349", "9362675135236", 5, 14),
+        ("19502122796369", "9362674004649", 4, 11),
+        ("39503199066311", "4769671300616", 4, 11),
+    ] {
+        let modules = ITFWriter.encode_oned(content).unwrap();
+        let mut row = Row::default().light(60);
+        for run in modules.chunk_by(|a, b| a == b) {
+            row = row.pixels(run[0], if run.len() == 1 { thin } else { wide });
+        }
+        let read = row.light(60).number(BarcodeFormat::EAN_13);
+        assert_eq!(read, None, "{content} gives {other}");
     }
 }
 
 /// One bar says less than a guard does. It is taken for one where a digit is measured well enough to
-/// say where the guard ends, not where a module is a pixel wide.
+/// say where the guard ends, not where a module is little more than a pixel wide.
 #[test]
 fn a_last_guard_of_one_bar_needs_modules_of_more_than_a_pixel() {
-    for (format, number) in [EAN_13, EAN_8, UPC_A] {
+    // a module of so many tenths of a pixel: some are a pixel wide, the others two
+    let read = |(format, number): (BarcodeFormat, &str), tenths: usize, guard: [bool; 3]| {
         let whole = modules(format, number);
         let digits = &whole[..whole.len() - last_guard(format)];
-        let row = |pixels: usize, guard: &[bool]| {
-            let row = Row::default().light(40).modules(digits, pixels);
-            row.modules(guard, pixels).light(40).number(format)
-        };
-        for pixels in [1, 2] {
-            let expected = place((format, number), 40, whole.len(), pixels);
-            assert_eq!(row(pixels, &[true, false, true]), expected, "{number}");
-            let closed = (pixels > 1).then_some(expected).flatten();
-            assert_eq!(row(pixels, &[true; 3]), closed, "{number}, {pixels}");
+        let rows = (0..10).map(|start| {
+            let edge = |module: usize| (module * tenths + start) / 10;
+            let mut row = Row::default().light(40);
+            for (k, &dark) in digits.iter().chain(&guard).enumerate() {
+                row = row.pixels(dark, edge(k + 1) - edge(k));
+            }
+            row.light(40).number(format)
+        });
+        let read: Vec<_> = rows.flatten().map(|(number, ..)| number).collect();
+        assert!(read.iter().all(|read| read == number), "{read:?}");
+        read.len()
+    };
+    for symbol in [EAN_13, EAN_8, UPC_A] {
+        for (tenths, closed) in [(13, false), (14, false), (16, true), (17, true)] {
+            let guard = read(symbol, tenths, [true, false, true]);
+            assert!(guard > 0, "{}, {tenths}", symbol.1);
+            let bar = read(symbol, tenths, [true; 3]);
+            assert_eq!(bar > 0, closed, "{}, {tenths}: {bar}", symbol.1);
         }
     }
 }
@@ -322,7 +383,7 @@ fn a_last_guard_with_a_thin_space_is_read_at_its_place() {
     for symbol in [EAN_13, EAN_8, UPC_A] {
         for runs in [[13, 3, 16, 120], [16, 3, 18, 120]] {
             assert_eq!(
-                with_last_guard(symbol, &runs),
+                with_last_guard(symbol, 0, &runs),
                 with_guard_of(symbol, runs[..3].iter().sum()),
                 "{} {runs:?}",
                 symbol.1

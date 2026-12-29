@@ -77,7 +77,10 @@ Each change is merged as it was proposed upstream, without rebasing or squashing
     Change 12 refused such rows, and upstream reads them only when bars further along look like a
     guard. The guard is now also the runs that end so many modules after the digit before it, with
     light after the last one. A middle guard closed by blur and the end of a UPC-E are refused
-    without their pattern, as before. Not proposed upstream yet.
+    without their pattern, as before. A last guard closed by blur also needs a space thinner than a
+    module and light five modules wide (since 0.10.6): on a sharp print, any wide bar passed for
+    one, and a row through a turned ITF could give a wrong EAN-13 or UPC-A. Not proposed upstream
+    yet.
 15. Read the half codeword of a Micro QR version M1 or M3 as the high half of its byte (since
     0.10.5). It was read as the low half, so an intact M1 of four or five digits spent its one
     correction on it, and was lost at its first wrong module. Not proposed upstream yet.

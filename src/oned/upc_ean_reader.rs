@@ -94,6 +94,11 @@ pub(super) fn middleGuard(row: &BitArray, digitEnd: usize) -> Result<[usize; 2]>
 /// [`guardAfterDigit`] finds, if light follows it, or else the one that a speck has cut or that
 /// blur has closed, at its place ([`runsAtAGuard`]) and with light after it.
 ///
+/// A guard that blur has closed is little more than a wide bar, and other symbols are full of
+/// those: a row that crosses an ITF can pass for a UPC-A up to one of them, on a sharp print too.
+/// So the light after it has to be wider than a space of a symbol is ([`LIGHT_AFTER_ONE_BAR`]),
+/// and a space of the guard or of the digits has to show the blur ([`THINNED_BY_BLUR`]).
+///
 /// The end pattern of a UPC-E is held to its bars and spaces: the left half of an EAN-13 has the
 /// bars of a UPC-E, and that pattern is all that tells one from the other.
 fn lastGuard(row: &BitArray, digitEnd: usize) -> Result<[usize; 2]> {
@@ -102,7 +107,14 @@ fn lastGuard(row: &BitArray, digitEnd: usize) -> Result<[usize; 2]> {
         return guard;
     }
     runsAtAGuard(row, digitEnd, START_END_PATTERN.len(), |runs| {
-        (runs.areCutBySpeck() || runs.areClosedByBlur()) && lightFollows(row, &runs.guard)
+        let light = if runs.areCutBySpeck() {
+            runs.guard[1] - runs.guard[0]
+        } else if runs.areClosedByBlur() && runs.thinnest <= THINNED_BY_BLUR {
+            (LIGHT_AFTER_ONE_BAR * runs.module) as usize
+        } else {
+            return false;
+        };
+        lightAfter(row, runs.guard[1], light.max(runs.guard[1] - runs.guard[0]))
     })
     .map_or(guard, Ok)
 }
@@ -116,6 +128,15 @@ const RUNS_BEFORE: usize = 4 * DIGITS_BEFORE;
 /// wrong number.
 const LEAST_MODULE_OF_A_CLOSED_GUARD: f32 = 1.5;
 
+/// Modules of light after a last guard closed by blur. The widest space of a digit has four, and so
+/// have those of a Code 128; the wide ones of an ITF, a Code 39 or a Codabar have fewer.
+const LIGHT_AFTER_ONE_BAR: f32 = 5.0;
+
+/// The widest that the thinnest space of a guard closed by blur and of the digits before it may be,
+/// in modules. What closes the space of the guard takes from every space: on a sharp print one of a
+/// module is as wide as a module, or wider.
+const THINNED_BY_BLUR: f32 = 0.9;
+
 /// The runs of pixels after a digit, up to one that may end a guard.
 struct Runs {
     guard: [usize; 2],
@@ -126,6 +147,9 @@ struct Runs {
     module: f32,
     /// Modules by which the runs are wider than the guard, or narrower when below zero.
     off: f32,
+    /// Modules of the thinnest run of the digits before and of the guard, of those of the colour the
+    /// digits end with: the spaces, for a last guard.
+    thinnest: f32,
 }
 
 impl Runs {
@@ -163,15 +187,20 @@ fn runsAtAGuard(
     let mut before = [0_u32; RUNS_BEFORE];
     one_d_reader::record_pattern_in_reverse(row, digitEnd, &mut before).ok()?;
     let module = before.iter().sum::<u32>() as f32 / (DIGITS_BEFORE as f32 * DIGIT_MODULES);
+    let mut thinnest = before.iter().rev().step_by(2).min().copied()?;
 
     let mut nearest: Option<Runs> = None;
     let mut end = digitEnd;
     for count in 1.. {
+        let start = end;
         end = if row.get(end) {
             row.getNextUnset(end)
         } else {
             row.getNextSet(end)
         };
+        if count % 2 == 0 {
+            thinnest = thinnest.min((end - start) as u32);
+        }
         let off = (end - digitEnd) as f32 / module - modules as f32;
         if end >= size || off > MAX_AVG_VARIANCE * modules as f32 {
             break;
@@ -183,6 +212,7 @@ fn runsAtAGuard(
             modules,
             module,
             off,
+            thinnest: thinnest as f32 / module,
         };
         // a guard ends on a run of the colour it starts with
         if count % 2 == 1
@@ -200,7 +230,12 @@ fn runsAtAGuard(
 /// Whether the row holds light after `guard`, at least as wide as it. The specification might want
 /// more, but in practice this is the most a row can be counted on for.
 fn lightFollows(row: &BitArray, &[start, end]: &[usize; 2]) -> bool {
-    let quietEnd = end + (end - start);
+    lightAfter(row, end, end - start)
+}
+
+/// Whether so many pixels of the row from `end` on are light, and one more is in the row.
+fn lightAfter(row: &BitArray, end: usize, pixels: usize) -> bool {
+    let quietEnd = end + pixels;
     quietEnd < row.get_size() && row.isRange(end, quietEnd, false).unwrap_or(false)
 }
 
