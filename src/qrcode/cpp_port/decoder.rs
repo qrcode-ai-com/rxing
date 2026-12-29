@@ -372,6 +372,41 @@ pub fn DecodeBitStream(
         .withIsModel1(version.isModel1()))
 }
 
+/// Whether the data of a version M1 symbol is one to five digits and then zeros: the
+/// terminator, the fill, and the low half of its last codeword, which has four modules.
+///
+/// The two check codewords of an M1 detect errors and correct none (ISO/IEC 18004). Corrected
+/// all the same, one random block in fifty passes, so a part of a blurred QR Code reads as a few
+/// digits or as nothing. These zeros and the patterns of [`M1PatternsAreInPlace`] are the check
+/// that is missing, and a symbol with a module or two wrong passes it.
+pub(crate) fn M1DataIsWhole(codewords: &[u8]) -> bool {
+    let [first, second, last, ..] = *codewords else {
+        return false;
+    };
+    let data = u32::from_be_bytes([first, second, last, 0]);
+    let digits = data >> 29;
+    let used = 3 + digits / 3 * 10 + [0, 4, 7][(digits % 3) as usize];
+    (1..=5).contains(&digits) && data << used == 0
+}
+
+/// Whether the timing patterns of a version M1 symbol have at most one module wrong of their
+/// six, and its finder pattern and separator at most three of 64.
+fn M1PatternsAreInPlace(bits: &BitMatrix) -> bool {
+    let timing = (8..11)
+        .flat_map(|at| [(at, 0), (0, at)].map(|(x, y)| (x, y, at % 2 == 0)))
+        .filter(|&(x, y, dark)| bits.get(x, y) != dark)
+        .count();
+    let finder = (0..8)
+        .flat_map(|y| (0..8).map(move |x| (x, y)))
+        .filter(|&(x, y): &(u32, u32)| {
+            // from the middle of the pattern: dark to 1, light at 2, dark at 3, light at 4
+            let ring = x.abs_diff(3).max(y.abs_diff(3));
+            bits.get(x, y) != matches!(ring, 0 | 1 | 3)
+        })
+        .count();
+    timing <= 1 && finder <= 3
+}
+
 pub fn Decode(bits: &BitMatrix) -> Result<DecoderResult<bool>> {
     if !Version::HasValidSize(bits) {
         return Err(Exceptions::format_with("Invalid symbol size"));
@@ -412,6 +447,17 @@ pub fn Decode(bits: &BitMatrix) -> Result<DecoderResult<bool>> {
         let numDataCodewords = dataBlock.getNumDataCodewords() as usize;
 
         if !CorrectErrors(&mut codewordBytes, numDataCodewords as u32)? {
+            return Err(Exceptions::CHECKSUM);
+        }
+
+        // An error corrected in a version M1 is one more than its check codewords are for.
+        if version.isMicro()
+            && version.getVersionNumber() == 1
+            && codewordBytes != dataBlock.getCodewords()
+            && !(formatInfo.hammingDistance <= 2
+                && M1DataIsWhole(&codewordBytes)
+                && M1PatternsAreInPlace(bits))
+        {
             return Err(Exceptions::CHECKSUM);
         }
 

@@ -4,7 +4,10 @@ use crate::{
     BinaryBitmap, Luma8LuminanceSource, RXingResult, RXingResultMetadataType,
     RXingResultMetadataValue, Reader,
     common::{BitMatrix, HybridBinarizer},
-    qrcode::cpp_port::{QrReader, decoder::Decode},
+    qrcode::cpp_port::{
+        QrReader,
+        decoder::{Decode, M1DataIsWhole},
+    },
 };
 
 /// Draws the symbol with 4 pixels per module and a 4-module quiet zone, and reads it
@@ -197,4 +200,43 @@ X  XXX X   XXXX
     let wrong = [(14, 14), (14, 10), (14, 6), (14, 2)];
     assert_eq!(read(&m3, &wrong[..3]).as_deref(), text);
     assert_eq!(read(&m3, &wrong), None);
+}
+
+/// An M1 with an error in its data is read when the rest of it is that of an M1.
+#[test]
+fn ACorrectedM1HasItsPatterns() {
+    let m1 = BitMatrix::parse_strings(M1_12345, "X", " ").unwrap();
+    let text = Some("12345");
+    let data = (10, 10);
+    // the timing pattern of a side, and the finder pattern with its separator
+    let (timing, finder) = ([(9, 0), (0, 10)], [(3, 3), (1, 5), (7, 2), (4, 7)]);
+    for patterns in [&timing[..], &finder[..]] {
+        // nothing is asked of a symbol without an error
+        assert_eq!(read(&m1, patterns).as_deref(), text);
+        let (_, fewer) = patterns.split_first().unwrap();
+        assert_eq!(read(&m1, &[fewer, &[data]].concat()).as_deref(), text);
+        assert_eq!(read(&m1, &[patterns, &[data]].concat()), None);
+    }
+    // two modules of the format can be wrong, not three
+    let format = [(1, 8), (2, 8), (3, 8)];
+    assert_eq!(read(&m1, &format).as_deref(), text);
+    assert_eq!(read(&m1, &[format[0], format[1], data]).as_deref(), text);
+    assert_eq!(read(&m1, &[&format[..], &[data]].concat()), None);
+}
+
+#[test]
+fn TheDataOfAnM1IsDigitsThenZeros() {
+    // 101 0001111011 0101101 is 5 digits, 123 and 45
+    assert!(M1DataIsWhole(&[0xA3, 0xDA, 0xD0]));
+    assert!(!M1DataIsWhole(&[0xA3, 0xDA, 0xD1]));
+    // 100 0001111011 0100 000 is 4 digits, and 001 0111 one
+    assert!(M1DataIsWhole(&[0x83, 0xDA, 0x00]));
+    assert!(!M1DataIsWhole(&[0x83, 0xDA, 0x10]));
+    assert!(M1DataIsWhole(&[0x2E, 0x00, 0x00]));
+    assert!(!M1DataIsWhole(&[0x2F, 0x00, 0x00]));
+    assert!(!M1DataIsWhole(&[0x2E, 0x01, 0x00]));
+    // no digit, and more of them than there is room for
+    assert!(!M1DataIsWhole(&[0x00, 0x00, 0x00]));
+    assert!(!M1DataIsWhole(&[0xC0, 0x00, 0x00]));
+    assert!(!M1DataIsWhole(&[0x2E, 0x00]));
 }
